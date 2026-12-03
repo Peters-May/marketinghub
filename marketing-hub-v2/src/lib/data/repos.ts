@@ -1241,6 +1241,29 @@ export async function listContacts() {
   return store.contacts.map(normalizeContact);
 }
 
+/** A handful of contacts by address. Does not page the whole contact table. */
+export async function listContactsByEmails(emails: string[]): Promise<Contact[]> {
+  const needles = [
+    ...new Set(
+      emails
+        .map((email) => email.trim().toLowerCase())
+        .filter(Boolean)
+    ),
+  ];
+  if (needles.length === 0) return [];
+
+  const rows = await listContactRecordsByEmails(needles);
+  if (rows) return rows.map((contact) => normalizeContact(contact));
+
+  const wanted = new Set(needles);
+  const store = await readStore();
+  return store.contacts
+    .filter((contact) =>
+      wanted.has((contact.email || "").trim().toLowerCase())
+    )
+    .map(normalizeContact);
+}
+
 /** Resolve display names for a few report addresses without loading every contact. */
 export async function listContactNamesByEmails(
   emails: string[]

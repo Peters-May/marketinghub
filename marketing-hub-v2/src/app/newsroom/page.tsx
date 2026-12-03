@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import {
   getNewsroomSettings,
-  listContacts,
+  listContactsByEmails,
   listPublishedPressReleases,
 } from "@/lib/data/repos";
 import { getSessionUser } from "@/lib/auth/session";
@@ -15,6 +15,7 @@ import { primaryImageUrl } from "@/lib/data/normalize";
 import {
   BRAND_GUIDELINES_PDF,
   MEDIA_DESK_EMAIL,
+  newsroomSpokespersonEmails,
   newsroomSpokespeople,
   releaseDateIso,
   releaseSummary,
@@ -68,7 +69,10 @@ export default async function NewsroomPage({
   const [settings, releases, contacts, sessionUser] = await Promise.all([
     getNewsroomSettings(),
     listPublishedPressReleases(),
-    listContacts(),
+    listContactsByEmails(newsroomSpokespersonEmails()).catch((err) => {
+      console.error("[newsroom] spokesperson lookup failed", err);
+      return [];
+    }),
     getSessionUser().catch(() => null),
   ]);
 

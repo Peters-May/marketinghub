@@ -136,6 +136,11 @@ const NEWSROOM_SPOKESPERSON_ROSTER: Array<{
   },
 ];
 
+/** Addresses the public newsroom needs. Look these up; do not scan every contact. */
+export function newsroomSpokespersonEmails(): string[] {
+  return NEWSROOM_SPOKESPERSON_ROSTER.map((person) => person.email);
+}
+
 export function newsroomSpokespeople(contacts: Contact[]): Contact[] {
   const byEmail = new Map<string, Contact>();
   for (const contact of contacts) {
