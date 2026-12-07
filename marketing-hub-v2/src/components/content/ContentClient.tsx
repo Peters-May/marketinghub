@@ -47,6 +47,7 @@ import {
   CONTENT_CATEGORIES,
   CONTENT_OUTLETS,
   CONTENT_PRIORITIES,
+  CONTENT_STATUS,
   CONTENT_TYPES,
   SOCIAL_CHANNELS,
   optionsForField,
@@ -70,18 +71,6 @@ import { SearchSelect } from "@/components/ui/SearchSelect";
 import { ContactOwnerSelect } from "@/components/ui/ContactOwnerSelect";
 import { EventContentLinks } from "@/components/events/EventContentLinks";
 import { groupContentItems, type ContentGroupBy } from "@/lib/content/group";
-
-const COLUMNS: { id: ContentStatus; label: string }[] = [
-  { id: "idea", label: "Idea" },
-  { id: "draft", label: "Draft" },
-  { id: "review", label: "Approved" },
-  { id: "scheduled", label: "Scheduled" },
-  { id: "published", label: "Published" },
-  { id: "cancelled", label: "Cancelled" },
-];
-
-/** Hub can move pieces through these; Published only arrives from Planable sync. */
-const HUB_EDITABLE_STATUSES = COLUMNS.filter((c) => c.id !== "published");
 
 const VIEWS = [
   { id: "calendar", label: "Calendar" },
@@ -185,11 +174,23 @@ function channelOptionsForType(
   ];
 }
 
-function statusLabel(status: ContentStatus) {
-  return COLUMNS.find((c) => c.id === status)?.label ?? status;
+/** Older rows stored "approved"; Field Manager uses "review" for that label. */
+function statusColumnValue(status: string, options: FieldOption[]) {
+  if (
+    status === "approved" &&
+    !options.some((option) => option.value === "approved")
+  ) {
+    return "review";
+  }
+  return status;
 }
 
-function toIdeaPanelPost(item: ContentItem) {
+function statusLabel(status: string, options: FieldOption[]) {
+  const value = statusColumnValue(status, options);
+  return options.find((option) => option.value === value)?.label ?? status;
+}
+
+function toIdeaPanelPost(item: ContentItem, status: string) {
   const channels = parseChannels(item.channel);
   const type = item.content_type || "Content";
   return {
@@ -201,7 +202,7 @@ function toIdeaPanelPost(item: ContentItem) {
     platform: type,
     platforms: channels.length ? channels : [type],
     category: item.category || "",
-    status: statusLabel(item.status),
+    status,
     owner: item.owner || "",
   };
 }
@@ -279,8 +280,24 @@ export function ContentClient({
     CONTENT_PRIORITIES
   );
   const channelOptions = optionsForField(fieldOptions, "channel", CHANNELS);
+  const statusOptions = optionsForField(
+    fieldOptions,
+    "status",
+    CONTENT_STATUS
+  );
 
   const [items, setItems] = useState(initial);
+  const statusColumns = useMemo(() => {
+    const known = new Set(statusOptions.map((option) => option.value));
+    const extras: FieldOption[] = [];
+    for (const item of items) {
+      const value = statusColumnValue(item.status, statusOptions);
+      if (!value || known.has(value)) continue;
+      known.add(value);
+      extras.push({ value, label: value });
+    }
+    return [...statusOptions, ...extras];
+  }, [items, statusOptions]);
   const [view, setView] = useState<ContentView>("calendar");
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState(() => emptyFormForScope(scope));
@@ -496,8 +513,10 @@ export function ContentClient({
               item.caption,
             ])
         )
-        .map(toIdeaPanelPost),
-    [scopedItems, search]
+        .map((item) =>
+          toIdeaPanelPost(item, statusLabel(item.status, statusOptions))
+        ),
+    [scopedItems, search, statusOptions]
   );
 
   const editingItem = editingId
@@ -577,7 +596,7 @@ export function ContentClient({
           id: item.id,
           label: item.title,
           subtitle: [
-            statusLabel(item.status),
+            statusLabel(item.status, statusOptions),
             formatChannels(item.channel),
             item.content_type,
           ]
@@ -585,11 +604,11 @@ export function ContentClient({
             .join(" · "),
           start,
           end: due,
-          color: STATUS_COLOR[item.status],
+          color: STATUS_COLOR[item.status] ?? statusEventColor(item.status),
         };
       })
       .filter((x): x is NonNullable<typeof x> => x !== null);
-  }, [listItems]);
+  }, [listItems, statusOptions]);
 
   const undatedCount = useMemo(
     () => listItems.filter((i) => !i.due_date).length,
@@ -889,21 +908,16 @@ export function ContentClient({
           </button>
           <SearchSelect
             className="field !w-auto py-1.5 text-xs"
-            value={item.status === "approved" ? "review" : item.status}
+            value={statusColumnValue(item.status, statusOptions)}
             disabled={item.status === "published"}
             onChange={(value) =>
               void move(item.id, value as ContentStatus)
             }
             aria-label="Move to status"
-            options={[
-              ...(item.status === "published"
-                ? [{ value: "published", label: "Published (Planable)" }]
-                : []),
-              ...HUB_EDITABLE_STATUSES.map((c) => ({
-                value: c.id,
-                label: c.label,
-              })),
-            ]}
+            options={selectOptionsWithCurrent(
+              statusOptions,
+              statusColumnValue(item.status, statusOptions)
+            )}
           />
         </div>
       </>
@@ -1029,7 +1043,10 @@ export function ContentClient({
             value: statusFilter,
             onChange: setStatusFilter,
             allLabel: "All statuses",
-            options: COLUMNS.map((c) => ({ value: c.id, label: c.label })),
+            options: statusColumns.map((c) => ({
+              value: c.value,
+              label: c.label,
+            })),
           },
           {
             id: "type",
@@ -1203,10 +1220,7 @@ export function ContentClient({
               onChange={(status) =>
                 setForm({ ...form, status: status as ContentStatus })
               }
-              options={HUB_EDITABLE_STATUSES.map((c) => ({
-                value: c.id,
-                label: c.label,
-              }))}
+              options={selectOptionsWithCurrent(statusOptions, form.status)}
             />
             {formIsSocial ? (
               <p className="mt-1 text-xs text-muted">
@@ -1338,15 +1352,14 @@ export function ContentClient({
       <div>
           {view === "kanban" ? (
             <div className="flex gap-4 overflow-x-auto pb-2">
-              {COLUMNS.map((col) => {
-                const colItems = listItems.filter((i) =>
-                  col.id === "review"
-                    ? i.status === "review" || i.status === "approved"
-                    : i.status === col.id
+              {statusColumns.map((col) => {
+                const colItems = listItems.filter(
+                  (i) =>
+                    statusColumnValue(i.status, statusOptions) === col.value
                 );
                 return (
                   <div
-                    key={col.id}
+                    key={col.value}
                     className="surface-card flex w-80 shrink-0 flex-col p-3"
                   >
                     <div className="mb-3 flex items-center justify-between px-1">
@@ -1859,20 +1872,10 @@ export function ContentClient({
                         status: status as ContentStatus,
                       })
                     }
-                    options={[
-                      ...(edit.status === "published"
-                        ? [
-                            {
-                              value: "published",
-                              label: "Published (Planable)",
-                            },
-                          ]
-                        : []),
-                      ...HUB_EDITABLE_STATUSES.map((c) => ({
-                        value: c.id,
-                        label: c.label,
-                      })),
-                    ]}
+                    options={selectOptionsWithCurrent(
+                      statusOptions,
+                      statusColumnValue(edit.status, statusOptions)
+                    )}
                   />
                   {editIsSocial ? (
                     <p className="mt-1 text-xs text-muted">

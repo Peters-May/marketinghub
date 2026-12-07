@@ -22,6 +22,7 @@ import {
   CHANNELS,
   CONTENT_CATEGORIES,
   CONTENT_PRIORITIES,
+  CONTENT_STATUS,
   CONTENT_TYPES,
   optionsForField,
   selectOptionsWithCurrent,
@@ -48,15 +49,6 @@ const STATUS_LABEL: Record<ThemeStatus, string> = {
   active: "Active",
   upcoming: "Upcoming",
 };
-
-const CONTENT_STATUS_OPTIONS: { id: ContentStatus; label: string }[] = [
-  { id: "idea", label: "Idea" },
-  { id: "draft", label: "Draft" },
-  { id: "review", label: "Approved" },
-  { id: "scheduled", label: "Scheduled" },
-  { id: "published", label: "Published" },
-  { id: "cancelled", label: "Cancelled" },
-];
 
 type ThemeEditForm = {
   title: string;
@@ -120,7 +112,7 @@ function contentToForm(item: ContentItem): ContentEditForm {
     planable_url: item.planable_url,
     asset_url: item.asset_url,
     owner: item.owner,
-    status: item.status,
+    status: item.status === "approved" ? "review" : item.status,
   };
 }
 
@@ -181,6 +173,11 @@ export function ThemesClient({
     contentFieldOptions,
     "priority",
     CONTENT_PRIORITIES
+  );
+  const contentStatusOptions = optionsForField(
+    contentFieldOptions,
+    "status",
+    CONTENT_STATUS
   );
 
   const [themes, setThemes] = useState(initialThemes);
@@ -902,7 +899,9 @@ export function ThemesClient({
                       <div className="flex flex-wrap items-center gap-2">
                         <SearchSelect
                           className="field w-auto py-1.5 text-xs"
-                          value={main.status}
+                          value={
+                            main.status === "approved" ? "review" : main.status
+                          }
                           onChange={(status) =>
                             void setItemStatus(
                               "main",
@@ -910,10 +909,10 @@ export function ThemesClient({
                               status as ContentStatus
                             )
                           }
-                          options={CONTENT_STATUS_OPTIONS.map((s) => ({
-                            value: s.id,
-                            label: s.label,
-                          }))}
+                          options={selectOptionsWithCurrent(
+                            contentStatusOptions,
+                            main.status
+                          )}
                         />
                         <button
                           type="button"
@@ -963,7 +962,11 @@ export function ThemesClient({
                             <div className="flex items-center gap-2">
                               <SearchSelect
                                 className="field w-auto py-1 text-xs"
-                                value={kid.status}
+                                value={
+                                  kid.status === "approved"
+                                    ? "review"
+                                    : kid.status
+                                }
                                 onChange={(status) =>
                                   void setItemStatus(
                                     "offshoot",
@@ -971,10 +974,10 @@ export function ThemesClient({
                                     status as ContentStatus
                                   )
                                 }
-                                options={CONTENT_STATUS_OPTIONS.map((s) => ({
-                                  value: s.id,
-                                  label: s.label,
-                                }))}
+                                options={selectOptionsWithCurrent(
+                                  contentStatusOptions,
+                                  kid.status
+                                )}
                               />
                               <button
                                 type="button"
@@ -1233,10 +1236,10 @@ export function ThemesClient({
                         status: status as ContentStatus,
                       })
                     }
-                    options={CONTENT_STATUS_OPTIONS.map((c) => ({
-                      value: c.id,
-                      label: c.label,
-                    }))}
+                    options={selectOptionsWithCurrent(
+                      contentStatusOptions,
+                      contentEdit.status
+                    )}
                   />
                 </div>
                 <div>

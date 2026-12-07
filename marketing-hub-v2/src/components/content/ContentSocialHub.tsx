@@ -72,6 +72,7 @@ export function ContentSocialHub({
           viewerId={viewerId}
           initialOpenId={initialOpenId}
           initialContent={initialContent}
+          fieldOptions={fieldOptions}
         />
       </div>
     );

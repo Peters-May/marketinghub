@@ -16,7 +16,13 @@ import { StatusPill } from "@/components/ui/StatusPill";
 import { useHubDataRefresh } from "@/lib/command/refresh";
 import { cn } from "@/lib/utils";
 import { useDialog } from "@/components/pr/useDialog";
-import { CONTENT_STATUS } from "@/lib/data/collections";
+import {
+  CONTENT_STATUS,
+  optionsForField,
+  selectOptionsWithCurrent,
+  type FieldOption,
+} from "@/lib/data/collections";
+import { useManagedFieldOptions } from "@/lib/data/useManagedFieldOptions";
 import type { ContentItem, ContentStatus } from "@/lib/types";
 import {
   isSocialContentItem,
@@ -75,10 +81,6 @@ type SocialPost = {
   planableSiblingIds?: string[];
   owner?: string;
 };
-
-const HUB_STATUS_OPTIONS = CONTENT_STATUS.filter(
-  (o) => o.value !== "published"
-);
 
 type PlanableApiPost = {
   id: string;
@@ -427,6 +429,7 @@ export function SocialClient({
   initialOpenId = null,
   initialContent,
   viewerId = null,
+  fieldOptions: fieldOptionsProp,
 }: {
   hideHeader?: boolean;
   /** Members: scheduled/published only, read-only calendar. */
@@ -436,7 +439,15 @@ export function SocialClient({
   initialContent?: ContentItem[];
   /** Signed-in user. Member ideas are limited to this id. */
   viewerId?: string | null;
+  /** Content table Field Manager options. */
+  fieldOptions?: Record<string, FieldOption[]>;
 }) {
+  const fieldOptions = useManagedFieldOptions("content", fieldOptionsProp);
+  const statusOptions = optionsForField(
+    fieldOptions,
+    "status",
+    CONTENT_STATUS
+  );
   const skipContentFetchRef = useRef(Boolean(initialContent));
   const [posts, setPosts] = useState<SocialPost[]>([]);
   const [ownIdeas, setOwnIdeas] = useState<ContentItem[]>([]);
@@ -1258,10 +1269,10 @@ export function SocialClient({
                   status: status as ContentStatus,
                 })
               }
-              options={HUB_STATUS_OPTIONS.map((o) => ({
-                value: o.value,
-                label: o.label,
-              }))}
+              options={selectOptionsWithCurrent(
+                statusOptions,
+                createForm.status
+              )}
             />
             <p className="mt-1 text-xs text-muted">
               Approved sends a Facebook draft to Planable with the due date.
@@ -1687,10 +1698,10 @@ export function SocialClient({
                         status as ContentStatus
                       )
                     }
-                    options={HUB_STATUS_OPTIONS.map((o) => ({
-                      value: o.value,
-                      label: o.label,
-                    }))}
+                    options={selectOptionsWithCurrent(
+                      statusOptions,
+                      selected.statusValue
+                    )}
                   />
                   <p className="mt-1 text-xs text-muted">
                     Approved sends a Facebook draft to Planable with the due date.
