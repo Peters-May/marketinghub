@@ -8,6 +8,7 @@ import {
 } from "@/lib/email/share";
 
 export const dynamic = "force-dynamic";
+export const fetchCache = "force-no-store";
 
 const DOCUMENT_HEADERS = {
   "content-type": "text/html; charset=utf-8",

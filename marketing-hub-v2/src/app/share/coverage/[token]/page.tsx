@@ -3,6 +3,7 @@ import { CoverageBookView } from "@/components/pr/CoverageBookView";
 import { getPublicCoverageReportByShareToken } from "@/lib/data/repos";
 
 export const dynamic = "force-dynamic";
+export const fetchCache = "force-no-store";
 
 export const metadata: Metadata = {
   title: "Coverage report",

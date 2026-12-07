@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
+import { noStoreFetch } from "@/lib/supabase/no-store-fetch";
 
 export async function createClient(options?: { fetch?: typeof fetch }) {
   const cookieStore = await cookies();
@@ -10,7 +11,7 @@ export async function createClient(options?: { fetch?: typeof fetch }) {
   }
 
   return createServerClient(url, key, {
-    ...(options?.fetch ? { global: { fetch: options.fetch } } : {}),
+    global: { fetch: options?.fetch ?? noStoreFetch },
     cookies: {
       getAll() {
         return cookieStore.getAll();

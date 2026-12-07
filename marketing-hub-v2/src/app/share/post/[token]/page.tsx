@@ -3,6 +3,7 @@ import { SharePostClient } from "@/components/social/SharePostClient";
 import { getPublicPostByShareToken } from "@/lib/data/repos";
 
 export const dynamic = "force-dynamic";
+export const fetchCache = "force-no-store";
 
 export const metadata: Metadata = {
   title: "Share for approval",

@@ -3,6 +3,7 @@ import { ShareEmailClient } from "@/components/email/ShareEmailClient";
 import { getPublicEmailByShareToken } from "@/lib/data/repos";
 
 export const dynamic = "force-dynamic";
+export const fetchCache = "force-no-store";
 
 export const metadata: Metadata = {
   title: "Share for approval",

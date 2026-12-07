@@ -3,6 +3,7 @@ import { getPublicPostByShareToken } from "@/lib/data/repos";
 import { rateLimitPublic } from "@/lib/security/rate-limit";
 
 export const dynamic = "force-dynamic";
+export const fetchCache = "force-no-store";
 
 type Ctx = { params: { token: string } };
 

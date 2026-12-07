@@ -18,6 +18,7 @@ export const metadata: Metadata = {
 };
 
 export const dynamic = "force-dynamic";
+export const fetchCache = "force-no-store";
 
 type Props = { params: { token: string } };
 
