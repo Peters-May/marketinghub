@@ -28,7 +28,7 @@ Hub ingest **always succeeds** even if Portal sync fails (logged; re-run backfil
 
 1. Deploy Hub + Portal with the env vars above.
 2. In Quote Builder / WordPress **Webhook URL (primary)**, set **only**:
-   - `https://marketing.petersandmay.com/api/enquiries?key=<WEB_ENQUIRY_WEBHOOK_SECRET>`
+   - `https://marketing.petersandmay.com/api/enquiries` with header `X-Webhook-Secret: <WEB_ENQUIRY_WEBHOOK_SECRET>`
    - or Hub URL + `X-Webhook-Secret` / Bearer (preferred over query string).
 3. **Remove** Portal as a WordPress webhook target (no dual send).
 4. Smoke-test: submit a test enquiry → appears in Hub Enquiries → same `submission_id` in Portal.

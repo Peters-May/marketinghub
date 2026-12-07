@@ -14,6 +14,7 @@ export function hasSupabaseConfig() {
 }
 
 export function allowDemoAuthClient() {
-  if (process.env.NEXT_PUBLIC_VERCEL_ENV === "production") return false;
+  const env = process.env.NEXT_PUBLIC_VERCEL_ENV;
+  if (env === "production" || env === "preview") return false;
   return isAuthBypass() || !hasSupabaseConfig();
 }

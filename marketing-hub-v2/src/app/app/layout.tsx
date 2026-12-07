@@ -1,6 +1,8 @@
 import { AppShell } from "@/components/shell/AppShell";
 import { getSessionUser } from "@/lib/auth/session";
 import { allowDemoAuth, DEMO_STAFF } from "@/lib/auth/config";
+import { isSeoAllowedAppPath } from "@/lib/auth/roles";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 export default async function StaffAppLayout({
@@ -14,6 +16,12 @@ export default async function StaffAppLayout({
   }
   if (user.role === "media_guest") {
     redirect("/media");
+  }
+  if (user.role === "seo") {
+    const pathname = (await headers()).get("x-mh-pathname") ?? "";
+    if (!isSeoAllowedAppPath(pathname)) {
+      redirect("/app/enquiries");
+    }
   }
 
   return (

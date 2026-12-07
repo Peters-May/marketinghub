@@ -79,7 +79,7 @@ export async function getSessionUser(
 ): Promise<SessionUser | null> {
   if (productionAuthMisconfigured()) {
     console.error(
-      "[auth] Production misconfigured: AUTH_BYPASS on or Supabase env missing"
+      "[auth] Production misconfigured: AUTH_BYPASS, missing Supabase, or missing dedicated secrets"
     );
     return null;
   }

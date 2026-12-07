@@ -1,5 +1,9 @@
 import { NextRequest } from "next/server";
 import { jsonError, jsonOk, requireAdmin } from "@/lib/api";
+import {
+  assertResolvesToPublicIp,
+  isPublicWebUrl,
+} from "@/lib/security/safe-remote-url";
 
 export const dynamic = "force-dynamic";
 
@@ -32,6 +36,37 @@ function absoluteUrl(base: string, maybeRelative: string | null): string {
   }
 }
 
+async function fetchPublicPage(start: string): Promise<Response> {
+  let current = start;
+  for (let hop = 0; hop < 4; hop += 1) {
+    if (!isPublicWebUrl(current)) {
+      throw new Error("URL is not a public web address");
+    }
+    const host = new URL(current).hostname;
+    if (!(await assertResolvesToPublicIp(host))) {
+      throw new Error("URL is not a public web address");
+    }
+    const response = await fetch(current, {
+      headers: {
+        Accept: "text/html,application/xhtml+xml",
+        "User-Agent":
+          "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)",
+      },
+      signal: AbortSignal.timeout(10000),
+      redirect: "manual",
+      next: { revalidate: 0 },
+    });
+    if (response.status >= 300 && response.status < 400) {
+      const location = response.headers.get("location");
+      if (!location) throw new Error("Redirect had no destination");
+      current = new URL(location, current).toString();
+      continue;
+    }
+    return response;
+  }
+  throw new Error("Too many redirects");
+}
+
 function hostAsOutlet(url: string): string {
   try {
     return new URL(url).hostname.replace(/^www\./, "");
@@ -50,21 +85,12 @@ export async function POST(request: NextRequest) {
 
   const body = await request.json().catch(() => ({}));
   const url = String(body.url ?? "").trim();
-  if (!url || !/^https?:\/\//i.test(url)) {
-    return jsonError("A valid http(s) URL is required", 400);
+  if (!isPublicWebUrl(url)) {
+    return jsonError("A public http(s) URL is required", 400);
   }
 
   try {
-    const pageRes = await fetch(url, {
-      headers: {
-        Accept: "text/html,application/xhtml+xml",
-        "User-Agent":
-          "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)",
-      },
-      signal: AbortSignal.timeout(10000),
-      redirect: "follow",
-      next: { revalidate: 0 },
-    });
+    const pageRes = await fetchPublicPage(url);
     if (!pageRes.ok) {
       return jsonError(`Could not fetch URL (${pageRes.status})`, 502);
     }

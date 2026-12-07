@@ -170,12 +170,6 @@ export function requireWebhookSecret(request: Request): boolean {
     if (token && secretsMatch(token, expected)) return true;
   }
 
-  // Query ?key= still accepted for existing WordPress/quote integrations, but
-  // prefer Authorization / x-webhook-secret (query strings leak in logs).
-  const url = new URL(request.url);
-  const key = url.searchParams.get("key")?.trim() ?? "";
-  if (key && secretsMatch(key, expected)) return true;
-
   return false;
 }
 

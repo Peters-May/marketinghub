@@ -22,10 +22,8 @@ import {
   type AuthGate,
 } from "@/lib/auth/auth-gate";
 import { hubCookieOptions, clearHubCookieOptions } from "@/lib/auth/cookies";
-import {
-  hubRoleFromAuthMetadata,
-  isSeoAllowedAppPath,
-} from "@/lib/auth/roles";
+import { profileRoleForUser } from "@/lib/auth/profile-role";
+import { isSeoAllowedAppPath } from "@/lib/auth/roles";
 
 function authUnavailableResponse() {
   const html = `<!doctype html>
@@ -66,6 +64,7 @@ function continueRequest(
   outageMark: string | null = null
 ) {
   const headers = new Headers(request.headers);
+  headers.set("x-mh-pathname", request.nextUrl.pathname);
   if (gateToken) headers.set(AUTH_GATE_HEADER, gateToken);
   else headers.delete(AUTH_GATE_HEADER);
   if (outageMark) headers.set("x-mh-auth-outage", outageMark);
@@ -208,7 +207,7 @@ export async function middleware(request: NextRequest) {
 
     const nextGate: AuthGate = {
       userId: user.id,
-      role: hubRoleFromAuthMetadata(user),
+      role: await profileRoleForUser(user.id),
       email: user.email ?? "",
       fullName:
         (user.user_metadata?.full_name as string | undefined) ??

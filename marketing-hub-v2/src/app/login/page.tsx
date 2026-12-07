@@ -27,7 +27,7 @@ function LoginForm() {
     errorParam === "supabase_not_configured"
       ? "Supabase is not configured. Use demo mode or set env vars."
       : errorParam === "auth_misconfigured"
-        ? "Production auth is misconfigured. Turn off AUTH_BYPASS and set Supabase env vars."
+        ? "Production auth is misconfigured. Turn off AUTH_BYPASS and set Supabase plus the dedicated signing secrets."
         : null
   );
   const [loading, setLoading] = useState(false);

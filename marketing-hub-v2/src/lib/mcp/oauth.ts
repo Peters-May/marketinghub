@@ -1,4 +1,5 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "crypto";
+import { createServiceClient } from "@/lib/supabase/admin";
 
 /** 24h access tokens — fewer ChatGPT reconnect races than 1h expiry. */
 const ACCESS_TOKEN_TTL_SEC = 60 * 60 * 24;
@@ -11,6 +12,7 @@ type TokenPayload = {
   clientId: string;
   scope: string;
   exp: number;
+  jti?: string;
   redirectUri?: string;
   codeChallenge?: string;
   codeChallengeMethod?: string;
@@ -158,14 +160,18 @@ export function getMcpResourceUrl(
   return `${getMcpPublicOrigin(request)}${path.replace(/\/$/, "")}`;
 }
 
+/** Authorize screen only. Token grants must use verifyMcpClient, which requires the secret. */
+export function verifyMcpClientId(clientId: string): boolean {
+  if (!isMcpConfigured()) return false;
+  return secretsMatch(clientId, getMcpOAuthClientId());
+}
+
 export function verifyMcpClient(
   clientId: string,
   clientSecret?: string | null
 ): boolean {
-  if (!isMcpConfigured()) return false;
-  if (!secretsMatch(clientId, getMcpOAuthClientId())) return false;
-  // PKCE public clients may omit secret on authorize; token exchange should send it.
-  if (clientSecret == null || clientSecret === "") return true;
+  if (!verifyMcpClientId(clientId)) return false;
+  if (clientSecret == null || clientSecret === "") return false;
   const expected = getMcpOAuthClientSecret();
   return Boolean(expected && secretsMatch(clientSecret, expected));
 }
@@ -210,17 +216,28 @@ export function createAuthorizationCode(input: {
     clientId: input.clientId,
     scope: "mcp:tools",
     exp,
+    jti: base64UrlEncode(randomBytes(16)),
     redirectUri: input.redirectUri,
     codeChallenge: input.codeChallenge,
     codeChallengeMethod: input.codeChallengeMethod,
   });
 }
 
+async function consumeAuthorizationCode(jti: string, exp: number): Promise<boolean> {
+  const { error } = await createServiceClient()
+    .from("mcp_oauth_consumed_codes")
+    .insert({
+      jti,
+      expires_at: new Date(exp * 1000).toISOString(),
+    });
+  return !error;
+}
+
 function pkceS256(verifier: string): string {
   return base64UrlEncode(createHash("sha256").update(verifier).digest());
 }
 
-export function exchangeAuthorizationCode(input: {
+export async function exchangeAuthorizationCode(input: {
   code: string;
   clientId: string;
   clientSecret?: string | null;
@@ -232,7 +249,7 @@ export function exchangeAuthorizationCode(input: {
   }
 
   const payload = verifySignedToken(input.code);
-  if (!payload || payload.type !== "code") {
+  if (!payload || payload.type !== "code" || !payload.jti) {
     return { error: "invalid_grant" as const };
   }
   if (payload.clientId !== input.clientId) {
@@ -241,16 +258,16 @@ export function exchangeAuthorizationCode(input: {
   if (payload.redirectUri !== input.redirectUri) {
     return { error: "invalid_grant" as const };
   }
-
-  if (payload.codeChallenge) {
-    const method = payload.codeChallengeMethod ?? "S256";
-    if (!input.codeVerifier) return { error: "invalid_grant" as const };
-    const challenge =
-      method === "plain" ? input.codeVerifier : pkceS256(input.codeVerifier);
-    if (challenge !== payload.codeChallenge) {
-      return { error: "invalid_grant" as const };
-    }
+  if (payload.codeChallengeMethod !== "S256" || !payload.codeChallenge) {
+    return { error: "invalid_grant" as const };
   }
+  if (!input.codeVerifier) return { error: "invalid_grant" as const };
+  if (pkceS256(input.codeVerifier) !== payload.codeChallenge) {
+    return { error: "invalid_grant" as const };
+  }
+
+  const consumed = await consumeAuthorizationCode(payload.jti, payload.exp);
+  if (!consumed) return { error: "invalid_grant" as const };
 
   return { token: issueAccessToken(input.clientId, payload.scope) };
 }
@@ -295,25 +312,38 @@ export function verifyMcpAccessToken(
   return { clientId: payload.clientId, scope: payload.scope };
 }
 
+const BUILTIN_REDIRECT_URIS = [
+  "https://chatgpt.com/connector_platform_oauth_redirect",
+  "https://claude.ai/api/mcp/auth_callback",
+];
+
+function configuredRedirectUris(): Set<string> {
+  const allowed = new Set(BUILTIN_REDIRECT_URIS);
+  const extra = process.env.HUB_MCP_OAUTH_REDIRECT_URIS ?? "";
+  for (const part of extra.split(",")) {
+    const uri = part.trim();
+    if (uri) allowed.add(uri);
+  }
+  return allowed;
+}
+
 export function isAllowedRedirectUri(redirectUri: string): boolean {
   try {
     const url = new URL(redirectUri);
-    if (url.protocol !== "https:" && url.hostname !== "localhost") {
+    if (url.username || url.password || url.hash) return false;
+    if (url.protocol !== "https:" && url.protocol !== "http:") return false;
+    url.hash = "";
+    const exact = url.toString();
+    if (configuredRedirectUris().has(exact) || configuredRedirectUris().has(redirectUri)) {
+      return url.protocol === "https:";
+    }
+    // Local connector testing only. Production must match an exact callback.
+    if (process.env.VERCEL_ENV === "production" || process.env.VERCEL_ENV === "preview") {
       return false;
     }
-    const host = url.hostname.toLowerCase();
     return (
-      host === "chatgpt.com" ||
-      host.endsWith(".chatgpt.com") ||
-      host === "openai.com" ||
-      host.endsWith(".openai.com") ||
-      host === "claude.ai" ||
-      host.endsWith(".claude.ai") ||
-      host === "grok.com" ||
-      host.endsWith(".grok.com") ||
-      host === "x.ai" ||
-      host.endsWith(".x.ai") ||
-      host === "localhost"
+      url.protocol === "http:" &&
+      (url.hostname === "localhost" || url.hostname === "127.0.0.1")
     );
   } catch {
     return false;
@@ -335,9 +365,8 @@ export function oauthAuthorizationServerMetadata(request?: Request) {
     token_endpoint_auth_methods_supported: [
       "client_secret_post",
       "client_secret_basic",
-      "none",
     ],
-    code_challenge_methods_supported: ["S256", "plain"],
+    code_challenge_methods_supported: ["S256"],
     scopes_supported: ["mcp:tools"],
   };
 }

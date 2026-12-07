@@ -109,7 +109,7 @@ export async function POST(request: NextRequest) {
     const redirectUri = body.get("redirect_uri")?.trim() ?? "";
     const codeVerifier = body.get("code_verifier")?.trim() ?? null;
 
-    const result = exchangeAuthorizationCode({
+    const result = await exchangeAuthorizationCode({
       code,
       clientId,
       clientSecret,

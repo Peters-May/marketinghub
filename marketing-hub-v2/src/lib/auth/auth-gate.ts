@@ -24,9 +24,10 @@ const UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function authGateSecret() {
-  // Dedicated secret preferred so a leaked service-role key cannot forge gates.
   const dedicated = process.env.AUTH_GATE_SECRET?.trim();
   if (dedicated) return dedicated;
+  // Production must not sign session gates with the service-role key.
+  if (process.env.VERCEL_ENV === "production") return null;
   const service = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
   return service || null;
 }

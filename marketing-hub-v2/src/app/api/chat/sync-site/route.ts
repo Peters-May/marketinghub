@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireWebsiteChatAccess } from "@/lib/api";
+import { bearerMatches } from "@/lib/security/bearer";
 import type { SiteKnowledgeSyncResult } from "@/lib/chat/sync-site-knowledge";
 import { readWorkflowResult } from "@/lib/workflow/run-status";
 import { siteKnowledgeSyncWorkflow } from "@/workflows/site-knowledge";
@@ -18,9 +19,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json(status);
   }
 
-  const secret = process.env.CRON_SECRET?.trim();
-  const auth = request.headers.get("authorization") ?? "";
-  if (!secret || auth !== `Bearer ${secret}`) {
+  if (!bearerMatches(request.headers.get("authorization"), process.env.CRON_SECRET)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

@@ -46,11 +46,3 @@ export function isSeoAllowedAppPath(pathname: string) {
   );
 }
 
-export function hubRoleFromAuthMetadata(user: {
-  app_metadata?: Record<string, unknown> | null;
-  user_metadata?: Record<string, unknown> | null;
-}): string {
-  const app = user.app_metadata?.role;
-  const meta = user.user_metadata?.role;
-  return String(app || meta || "").toLowerCase();
-}

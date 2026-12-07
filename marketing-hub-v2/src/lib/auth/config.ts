@@ -14,18 +14,33 @@ export function isProductionRuntime() {
   return process.env.VERCEL_ENV === "production";
 }
 
+/** Production and preview are shared, reachable deployments. */
+export function isSharedRuntime() {
+  const env = process.env.VERCEL_ENV;
+  return env === "production" || env === "preview";
+}
+
+export function missingDedicatedSecrets() {
+  return (
+    !process.env.AUTH_GATE_SECRET?.trim() ||
+    !process.env.MEDIA_ACCESS_SECRET?.trim() ||
+    !process.env.CREDENTIALS_ENCRYPTION_KEY?.trim()
+  );
+}
+
 /**
- * Demo staff is only allowed outside production.
- * In production, AUTH_BYPASS or missing Supabase must not fail open.
+ * Demo staff is only allowed on a private machine.
+ * Production and preview never fail open, even when AUTH_BYPASS is set.
  */
 export function allowDemoAuth() {
-  if (isProductionRuntime()) return false;
+  if (isSharedRuntime()) return false;
   return isAuthBypass() || !hasSupabaseConfig();
 }
 
 export function productionAuthMisconfigured() {
   return (
-    isProductionRuntime() && (isAuthBypass() || !hasSupabaseConfig())
+    isProductionRuntime() &&
+    (isAuthBypass() || !hasSupabaseConfig() || missingDedicatedSecrets())
   );
 }
 

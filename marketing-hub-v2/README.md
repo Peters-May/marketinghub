@@ -24,7 +24,7 @@ The legacy app lives in [`../legacy/baserow-app`](../legacy/baserow-app). See [`
 
 ```bash
 cd marketing-hub-v2
-cp .env.example .env.local   # already includes AUTH_BYPASS for local demo
+cp .env.example .env.local   # set AUTH_BYPASS=true in that file only for a local demo
 npm install
 npm run dev -- -p 3001
 ```

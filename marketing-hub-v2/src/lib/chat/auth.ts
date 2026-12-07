@@ -44,15 +44,16 @@ export function chatVisitorTokenFromRequest(request: Request): string {
 }
 
 /**
- * Sessions with a stored visitor_secret must present X-Chat-Visitor-Token when
- * enforcement is on. Defaults off so Hub can deploy before the WP plugin;
- * set CHAT_REQUIRE_VISITOR_SECRET=true after the plugin ships (tokens are
- * already issued/stored). Legacy rows with a null secret stay site-key-only.
+ * Sessions with a stored visitor_secret must present X-Chat-Visitor-Token.
+ * Production and preview require it unless CHAT_REQUIRE_VISITOR_SECRET=false.
+ * Legacy rows with a null secret stay site-key-only.
  */
 export function visitorSecretRequired(): boolean {
   const raw = process.env.CHAT_REQUIRE_VISITOR_SECRET?.trim().toLowerCase();
+  if (raw === "false" || raw === "0" || raw === "off") return false;
   if (raw === "true" || raw === "1" || raw === "on") return true;
-  return false;
+  const env = process.env.VERCEL_ENV;
+  return env === "production" || env === "preview";
 }
 
 export function visitorTokenMatches(

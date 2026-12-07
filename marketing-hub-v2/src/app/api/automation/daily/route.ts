@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { bearerMatches } from "@/lib/security/bearer";
 import { dailyAutomationWorkflow } from "@/workflows/daily-automation";
 import { start } from "workflow/api";
 
@@ -7,9 +8,7 @@ export const maxDuration = 60;
 
 /** Vercel Cron. Reminds people about event preparation and tasks that are due. */
 export async function GET(request: NextRequest) {
-  const secret = process.env.CRON_SECRET?.trim();
-  const auth = request.headers.get("authorization") ?? "";
-  if (!secret || auth !== `Bearer ${secret}`) {
+  if (!bearerMatches(request.headers.get("authorization"), process.env.CRON_SECRET)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   try {

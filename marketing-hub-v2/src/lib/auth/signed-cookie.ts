@@ -6,14 +6,11 @@ const SEP = ".";
 function signingSecret(): string {
   const dedicated = process.env.MEDIA_ACCESS_SECRET?.trim();
   if (dedicated) return dedicated;
-  // Prefer service role over the public anon key (never forgeable from the browser).
+  if (isProductionRuntime()) {
+    throw new Error("MEDIA_ACCESS_SECRET is required in production");
+  }
   const service = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
   if (service) return service;
-  if (isProductionRuntime()) {
-    throw new Error(
-      "MEDIA_ACCESS_SECRET or SUPABASE_SERVICE_ROLE_KEY is required in production"
-    );
-  }
   return "dev-only-media-secret";
 }
 

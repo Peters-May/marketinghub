@@ -107,6 +107,32 @@ export function isAllowedRemoteUrl(raw: string): boolean {
   }
 }
 
+/**
+ * Public web page check for server-side fetches such as Open Graph.
+ * Blocks private addresses and local names. Does not use the media host allowlist,
+ * because coverage links are ordinary news sites.
+ */
+export function isPublicWebUrl(raw: string): boolean {
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return false;
+    if (parsed.username || parsed.password) return false;
+    const host = parsed.hostname.toLowerCase().replace(/\.$/, "");
+    if (
+      !host ||
+      host === "localhost" ||
+      host.endsWith(".local") ||
+      host.endsWith(".internal")
+    ) {
+      return false;
+    }
+    if (isBlockedIpLiteral(host)) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Resolve hostname and reject private / link-local answers (DNS rebinding). */
 export async function assertResolvesToPublicIp(hostname: string): Promise<boolean> {
   if (isBlockedIpLiteral(hostname)) return false;

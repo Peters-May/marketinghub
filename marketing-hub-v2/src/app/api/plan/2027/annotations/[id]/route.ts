@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSessionUser } from "@/lib/auth/session";
+import { requireStaff } from "@/lib/api";
 import { setPlanAnnotationResolved } from "@/lib/plan/annotations";
 
 export const dynamic = "force-dynamic";
@@ -8,13 +8,8 @@ export async function PATCH(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  const user = await getSessionUser();
-  if (!user) {
-    return NextResponse.json(
-      { error: "Sign in to resolve comments." },
-      { status: 401 }
-    );
-  }
+  const { error } = await requireStaff();
+  if (error) return error;
 
   const { id } = await context.params;
   let body: Record<string, unknown>;
