@@ -58,11 +58,11 @@ export function ShareEmailClient({
               )}
             </div>
 
-            <div className="overflow-hidden rounded-2xl border border-border bg-white">
+            <div className="overflow-hidden rounded-2xl border border-border bg-[#E3E6E9]">
               <iframe
                 title="Email preview"
                 src={documentPath}
-                className="h-[70vh] w-full bg-white"
+                className="h-[70vh] w-full bg-transparent"
                 sandbox="allow-popups allow-popups-to-escape-sandbox allow-downloads allow-top-navigation-by-user-activation"
               />
             </div>

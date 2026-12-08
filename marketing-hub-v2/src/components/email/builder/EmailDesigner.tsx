@@ -1487,8 +1487,13 @@ export function EmailDesigner({
               <iframe
                 title="Email preview"
                 sandbox="allow-downloads allow-popups allow-popups-to-escape-sandbox allow-top-navigation-by-user-activation"
-                className="mx-auto block border border-border bg-white"
-                style={{ width: frameWidth, maxWidth: "100%", height: 720 }}
+                className="mx-auto block border border-border"
+                style={{
+                  width: frameWidth,
+                  maxWidth: "100%",
+                  height: 720,
+                  background: history.design.styles.pageBackground,
+                }}
                 srcDoc={previewMerge(compiled)}
               />
             </div>

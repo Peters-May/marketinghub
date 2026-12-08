@@ -367,7 +367,7 @@ export function EmailCanvas({
                                 !readOnly && !dragging && (selected || hovered);
                               const beforeKey = `${section.id}:${column.id}:${block.id}`;
                               return (
-                                <div key={block.id} className="relative py-0.5">
+                                <div key={block.id} className="relative">
                                   <InsertLine
                                     active={dropTarget === beforeKey}
                                     onDragOver={() => setDropTarget(beforeKey)}
@@ -502,25 +502,24 @@ export function EmailCanvas({
                       })}
                     </div>
                   </section>
-                </div>
 
-                {!readOnly && showSectionTools ? (
-                  <div className="flex justify-center py-1.5">
-                    <button
-                      type="button"
-                      className="inline-flex items-center gap-1 rounded-full border border-[#007DC5]/40 bg-white px-2.5 py-1 text-[11px] font-medium text-[#007DC5] shadow-sm hover:bg-[#007DC5]/5"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        onAddSectionAfter(section.id);
-                      }}
-                    >
-                      <Plus className="h-3 w-3" />
-                      Add section
-                    </button>
-                  </div>
-                ) : (
-                  <div className="h-2" />
-                )}
+                  {/* Overlay only — must not add vertical space between sections */}
+                  {!readOnly && showSectionTools ? (
+                    <div className="pointer-events-none absolute left-0 right-0 top-full z-20 flex -translate-y-1/2 justify-center">
+                      <button
+                        type="button"
+                        className="pointer-events-auto inline-flex items-center gap-1 rounded-full border border-[#007DC5]/40 bg-white px-2.5 py-1 text-[11px] font-medium text-[#007DC5] shadow-sm hover:bg-[#007DC5]/5"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          onAddSectionAfter(section.id);
+                        }}
+                      >
+                        <Plus className="h-3 w-3" />
+                        Add section
+                      </button>
+                    </div>
+                  ) : null}
+                </div>
               </div>
             );
           })}
@@ -558,51 +557,77 @@ function SectionGap({
   onAddClick?: () => void;
 }) {
   const [active, setActive] = useState(false);
-  if (disabled) return <div className={trailing ? "h-2" : "h-0"} />;
+  // Trailing gap sits after the email — height is fine. Between sections must be
+  // zero-height so navy blocks abut like compiled/send HTML.
+  if (disabled) return trailing ? <div className="h-2" /> : null;
+
+  if (trailing) {
+    return (
+      <div
+        className={cn(
+          "relative flex h-10 items-center justify-center transition-colors",
+          active && "bg-[#007DC5]/10"
+        )}
+        onDragOver={(event) => {
+          event.preventDefault();
+          setActive(true);
+        }}
+        onDragLeave={() => setActive(false)}
+        onDrop={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          setActive(false);
+          const payload = readDrag(event);
+          if (payload?.source === "section") onDropSection(payload);
+        }}
+      >
+        {active ? (
+          <span className="rounded bg-[#007DC5] px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-white">
+            Drop section here
+          </span>
+        ) : onAddClick ? (
+          <button
+            type="button"
+            className="inline-flex items-center gap-1 rounded-full border border-dashed border-border bg-white/90 px-2.5 py-1 text-[11px] text-muted hover:border-[#007DC5] hover:text-brand"
+            onClick={(event) => {
+              event.stopPropagation();
+              onAddClick();
+            }}
+          >
+            <Plus className="h-3 w-3" />
+            Add section
+          </button>
+        ) : null}
+      </div>
+    );
+  }
+
   return (
-    <div
-      className={cn(
-        "relative flex items-center justify-center transition-colors",
-        trailing ? "h-10" : "h-3",
-        active && "bg-[#007DC5]/10"
-      )}
-      onDragOver={(event) => {
-        event.preventDefault();
-        setActive(true);
-      }}
-      onDragLeave={() => setActive(false)}
-      onDrop={(event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        setActive(false);
-        const payload = readDrag(event);
-        if (payload?.source === "section") onDropSection(payload);
-      }}
-    >
-      {active ? (
-        <span className="rounded bg-[#007DC5] px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-white">
-          Drop section here
-        </span>
-      ) : trailing && onAddClick ? (
-        <button
-          type="button"
-          className="inline-flex items-center gap-1 rounded-full border border-dashed border-border bg-white/90 px-2.5 py-1 text-[11px] text-muted hover:border-[#007DC5] hover:text-brand"
-          onClick={(event) => {
-            event.stopPropagation();
-            onAddClick();
-          }}
-        >
-          <Plus className="h-3 w-3" />
-          Add section
-        </button>
-      ) : (
-        <div
-          className={cn(
-            "h-px w-full max-w-[80%] bg-transparent",
-            active && "bg-[#007DC5]"
-          )}
-        />
-      )}
+    <div className={cn("relative z-10 h-0", active && "z-20")}>
+      <div
+        className={cn(
+          "absolute inset-x-0 top-0 flex -translate-y-1/2 items-center justify-center transition-colors",
+          active ? "h-8 bg-[#007DC5]/10" : "h-3"
+        )}
+        onDragOver={(event) => {
+          event.preventDefault();
+          setActive(true);
+        }}
+        onDragLeave={() => setActive(false)}
+        onDrop={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          setActive(false);
+          const payload = readDrag(event);
+          if (payload?.source === "section") onDropSection(payload);
+        }}
+      >
+        {active ? (
+          <span className="rounded bg-[#007DC5] px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-white">
+            Drop section here
+          </span>
+        ) : null}
+      </div>
     </div>
   );
 }
@@ -620,29 +645,31 @@ function InsertLine({
 }) {
   if (disabled) return null;
   return (
-    <div
-      className={cn(
-        "mx-2 flex h-2 items-center justify-center transition-all",
-        active ? "h-3" : "hover:h-3"
-      )}
-      onDragOver={(event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        onDragOver();
-      }}
-      onDrop={(event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        const payload = readDrag(event);
-        if (payload) onDrop(payload);
-      }}
-    >
+    <div className={cn("relative z-[1] h-0", active && "z-[5]")}>
       <div
         className={cn(
-          "h-0.5 w-full rounded-full transition-colors",
-          active ? "bg-[#007DC5]" : "bg-transparent"
+          "absolute inset-x-2 top-0 flex -translate-y-1/2 items-center justify-center",
+          active ? "h-3" : "h-2"
         )}
-      />
+        onDragOver={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          onDragOver();
+        }}
+        onDrop={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          const payload = readDrag(event);
+          if (payload) onDrop(payload);
+        }}
+      >
+        <div
+          className={cn(
+            "h-0.5 w-full rounded-full transition-colors",
+            active ? "bg-[#007DC5]" : "bg-transparent"
+          )}
+        />
+      </div>
     </div>
   );
 }
@@ -788,23 +815,19 @@ function BlockView({
     const frame =
       block.type === "image" ? `${block.widthPercent}%` : block.width;
     return (
-      <div style={style}>
+      <div style={{ ...style, lineHeight: 0, fontSize: 0 }}>
         {src ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={src}
             alt={block.alt}
-            className={
-              block.type === "image" && block.widthPercent >= 100
-                ? "block h-auto max-w-full"
-                : "inline-block h-auto max-w-full"
-            }
+            className="block h-auto max-w-full"
             style={{ width: frame }}
           />
         ) : (
           <div
             className="inline-flex min-h-[120px] w-full flex-col items-center justify-center gap-2 rounded border border-dashed border-slate-300 bg-slate-50 px-3 py-8 text-center text-sm text-muted"
-            style={{ width: frame, maxWidth: "100%" }}
+            style={{ width: frame, maxWidth: "100%", fontSize: 14, lineHeight: 1.4 }}
           >
             <span className="font-medium text-brand">
               {block.type === "logo" ? "Add logo" : "Add image"}
@@ -865,23 +888,29 @@ function BlockView({
   if (block.type === "video") {
     const thumb = emailImageSrc(block.thumbnailSrc, false);
     return (
-      <div style={style}>
+      <div style={{ ...style, lineHeight: 0, fontSize: 0 }}>
         {thumb ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={thumb}
             alt={block.alt || "Watch video"}
-            className="inline-block h-auto max-w-full"
+            className="block h-auto max-w-full"
             style={{ width: `${block.widthPercent}%` }}
           />
         ) : (
-          <div className="inline-flex min-h-[100px] w-full flex-col items-center justify-center gap-1 rounded border border-dashed border-slate-300 bg-slate-50 px-3 py-6 text-center text-sm text-muted">
+          <div
+            className="inline-flex min-h-[100px] w-full flex-col items-center justify-center gap-1 rounded border border-dashed border-slate-300 bg-slate-50 px-3 py-6 text-center text-sm text-muted"
+            style={{ fontSize: 14, lineHeight: 1.4 }}
+          >
             <span className="font-medium text-brand">Add video</span>
             <span className="text-xs">Thumbnail + video URL in the inspector</span>
           </div>
         )}
         {block.videoUrl ? (
-          <p className="mt-1 text-xs" style={{ color: design.styles.linkColor }}>
+          <p
+            className="mt-1 text-xs"
+            style={{ color: design.styles.linkColor, fontSize: 12, lineHeight: 1.4 }}
+          >
             Watch the video
           </p>
         ) : null}

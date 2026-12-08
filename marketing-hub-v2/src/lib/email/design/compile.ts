@@ -474,20 +474,20 @@ function renderBlock(block: EmailBlock, design: EmailDesign, columnPx: number): 
         return "";
       }
       const width = sizedPixelWidth(columnPx, block.widthPercent);
-      const display = block.widthPercent >= 100 ? "block" : "inline-block";
-      const img = `<img src="${escapeAttr(src)}" alt="${escapeAttr(block.alt)}" width="${width}" style="display:${display};border:0;max-width:100%;height:auto;width:${block.widthPercent}%;" />`;
+      const img = `<img src="${escapeAttr(src)}" alt="${escapeAttr(block.alt)}" width="${width}" style="display:block;border:0;max-width:100%;height:auto;width:${block.widthPercent}%;" />`;
       const href = safeEmailUrl(block.href);
-      const linked = href ? `<a href="${escapeAttr(href)}">${img}</a>` : img;
-      return `<div style="${pad}${align}">${linked}</div>`;
+      const linked = href ? `<a href="${escapeAttr(href)}" style="text-decoration:none;">${img}</a>` : img;
+      // line-height/font-size 0 kills browser descender gaps under images (Outlook already collapses these).
+      return `<div style="${pad}${align}line-height:0;font-size:0;">${linked}</div>`;
     }
     case "logo": {
       const src = emailImageSrc(block.src, true);
       const href = safeEmailUrl(block.href);
       const inner = src
-        ? `<img src="${escapeAttr(src)}" alt="${escapeAttr(block.alt || "Peters & May")}" width="${block.width}" style="display:inline-block;border:0;max-width:100%;height:auto;width:${block.width}px;" />`
-        : `<span style="font-family:${styles.headingFontFamily};font-size:18px;font-weight:600;color:${styles.textColor};">${escapeHtml(block.alt || "Peters & May")}</span>`;
+        ? `<img src="${escapeAttr(src)}" alt="${escapeAttr(block.alt || "Peters & May")}" width="${block.width}" style="display:block;border:0;max-width:100%;height:auto;width:${block.width}px;" />`
+        : `<span style="font-family:${styles.headingFontFamily};font-size:18px;line-height:1.2;font-weight:600;color:${styles.textColor};">${escapeHtml(block.alt || "Peters & May")}</span>`;
       const linked = href ? `<a href="${escapeAttr(href)}" style="text-decoration:none;color:${styles.textColor};">${inner}</a>` : inner;
-      return `<div style="${pad}${align}">${linked}</div>`;
+      return `<div style="${pad}${align}line-height:0;font-size:0;">${linked}</div>`;
     }
     case "button": {
       const href = safeEmailUrl(block.href) || "#";
@@ -566,7 +566,7 @@ function renderBlock(block: EmailBlock, design: EmailDesign, columnPx: number): 
       const img = thumb
         ? `<img src="${escapeAttr(thumb)}" alt="${escapeAttr(block.alt || "Watch video")}" width="${width}" style="display:block;border:0;max-width:100%;height:auto;width:100%;" />`
         : `<span style="display:inline-block;padding:28px 20px;background:#0B2545;color:#ffffff;font-family:${styles.fontFamily};font-size:16px;font-weight:600;">Watch video</span>`;
-      return `<div style="${pad}${align}"><a href="${escapeAttr(href)}" style="text-decoration:none;">${img}</a><p style="margin:8px 0 0;font-family:${styles.fontFamily};font-size:12px;color:#666666;"><a href="${escapeAttr(href)}" style="color:${styles.linkColor};">Watch the video</a></p></div>`;
+      return `<div style="${pad}${align}line-height:0;font-size:0;"><a href="${escapeAttr(href)}" style="text-decoration:none;">${img}</a><p style="margin:8px 0 0;font-family:${styles.fontFamily};font-size:12px;line-height:18px;color:#666666;"><a href="${escapeAttr(href)}" style="color:${styles.linkColor};">Watch the video</a></p></div>`;
     }
     case "quote": {
       const attr = block.attribution.trim()
@@ -694,7 +694,7 @@ export function compileEmailDesign(
 <style>
   body { margin:0; padding:0; }
   table { border-collapse:collapse; }
-  img { border:0; outline:none; text-decoration:none; }
+  img { display:block; border:0; outline:none; text-decoration:none; }
 </style>
 <!--[if mso]>
 <style>
