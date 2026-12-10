@@ -174,16 +174,14 @@ export function MonitoringPanel({
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Run failed");
       await onRefresh();
-      if (!data.news_api_configured) {
-        onMessage(
-          "No NEWS_API_KEY configured — add it to env to fetch live mentions. Coverage can still be logged manually."
-        );
-      } else if (data.added === 0) {
+      if (data.added === 0) {
         onMessage(
           "No new mentions — nothing matched the keywords in this window, or they are already in the inbox."
         );
       } else {
-        onMessage(`Added ${data.added} new mention(s).`);
+        onMessage(
+          `Found ${data.added} new ${data.added === 1 ? "mention" : "mentions"}.`
+        );
       }
     } catch (e) {
       onMessage(e instanceof Error ? e.message : "Run failed");
@@ -380,13 +378,14 @@ export function MonitoringPanel({
 
   return (
     <div className="space-y-6">
-      {!newsApiConfigured ? (
-        <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-brand">
-          Set <code className="font-mono">NEWS_API_KEY</code> in the environment
-          to fetch live news. Until then, use Add mention or Coverage to log
-          clips by hand.
-        </p>
-      ) : null}
+      <p className="rounded-lg border border-brand/10 bg-mist/40 px-3 py-2 text-xs text-muted">
+        Live monitoring fetches from Google News RSS by default
+        {newsApiConfigured ? " plus NewsAPI" : ""}. Click{" "}
+        <strong className="font-medium text-brand">Run now</strong> on any
+        query to check for new mentions, or use{" "}
+        <strong className="font-medium text-brand">Add mention</strong> to log
+        clips manually.
+      </p>
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {[

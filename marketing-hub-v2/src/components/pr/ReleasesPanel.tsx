@@ -33,6 +33,8 @@ export function ReleasesPanel({
   newsroomDescription,
   spokespeople,
   startNew = false,
+  coverageCountByRelease,
+  onCreateCoverageReport,
   onRelease,
 }: {
   releases: ContentItem[];
@@ -41,6 +43,8 @@ export function ReleasesPanel({
   newsroomDescription: string;
   spokespeople: ReleaseSpokesperson[];
   startNew?: boolean;
+  coverageCountByRelease?: Record<string, number>;
+  onCreateCoverageReport?: (releaseId: string) => void;
   onRelease: (item: ContentItem) => void;
 }) {
   const [busyId, setBusyId] = useState("");
@@ -261,6 +265,18 @@ export function ReleasesPanel({
                     >
                       Edit
                     </button>
+                    {onCreateCoverageReport ? (
+                      <button
+                        type="button"
+                        className="text-brand underline"
+                        onClick={() => onCreateCoverageReport(item.id)}
+                      >
+                        Coverage report
+                        {coverageCountByRelease?.[item.id]
+                          ? ` (${coverageCountByRelease[item.id]})`
+                          : ""}
+                      </button>
+                    ) : null}
                     {isPublicReleasePage(item) ? (
                       <Link
                         href={`/newsroom/${item.id}`}

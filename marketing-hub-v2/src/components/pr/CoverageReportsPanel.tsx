@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type {
+  ContentItem,
   PrCoverage,
   PrCoverageChannel,
   PrCoverageReport,
@@ -27,15 +28,45 @@ function parseMetric(value: string): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+type BuilderMode = "manual" | "release" | "period";
+
+function formatIsoDay(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+function quarterBounds(year: number, quarter: 1 | 2 | 3 | 4): { from: string; to: string; label: string } {
+  const startMonth = (quarter - 1) * 3;
+  const start = new Date(year, startMonth, 1);
+  const end = new Date(year, startMonth + 3, 0);
+  return {
+    from: formatIsoDay(start),
+    to: formatIsoDay(end),
+    label: `Q${quarter} ${year}`,
+  };
+}
+
+function clipDateKey(iso: string | null): string {
+  return iso ? iso.slice(0, 10) : "";
+}
+
 export function CoverageReportsPanel({
   coverage,
+  releases = [],
   initialReports,
+  initialReleaseId = null,
+  onConsumedInitialRelease,
   busy,
   onBusy,
   onMessage,
 }: {
   coverage: PrCoverage[];
+  releases?: ContentItem[];
   initialReports: PrCoverageReport[];
+  initialReleaseId?: string | null;
+  onConsumedInitialRelease?: () => void;
   busy: boolean;
   onBusy: (busy: boolean) => void;
   onMessage: (message: string) => void;
@@ -49,6 +80,51 @@ export function CoverageReportsPanel({
   const [clipSearch, setClipSearch] = useState("");
   const [selectedClipIds, setSelectedClipIds] = useState<string[]>([]);
   const [sharePath, setSharePath] = useState("");
+  const [builderMode, setBuilderMode] = useState<BuilderMode>("release");
+  const [selectedReleaseIds, setSelectedReleaseIds] = useState<string[]>([]);
+  const [periodFrom, setPeriodFrom] = useState("");
+  const [periodTo, setPeriodTo] = useState("");
+
+  function applyReleaseSelection(nextIds: string[]) {
+    setSelectedReleaseIds(nextIds);
+    const idSet = new Set(nextIds);
+    const matched = coverage
+      .filter((c) => c.content_id && idSet.has(c.content_id))
+      .map((c) => c.id);
+    setSelectedClipIds(matched);
+    if (nextIds.length === 1) {
+      const rel = releases.find((r) => r.id === nextIds[0]);
+      if (rel) setTitle(`${rel.title} — Media Coverage`);
+    } else if (nextIds.length > 1) {
+      setTitle(`Peters & May — Multi-release Coverage (${nextIds.length} releases)`);
+    }
+  }
+
+  function applyPeriodSelection(from: string, to: string, label?: string) {
+    setPeriodFrom(from);
+    setPeriodTo(to);
+    const matched = coverage
+      .filter((c) => {
+        const day = clipDateKey(c.published_at);
+        if (!day) return false;
+        if (from && day < from) return false;
+        if (to && day > to) return false;
+        return true;
+      })
+      .map((c) => c.id);
+    setSelectedClipIds(matched);
+    if (label) {
+      setTitle(`Peters & May — ${label} Media Coverage`);
+    }
+  }
+
+  useEffect(() => {
+    if (!initialReleaseId) return;
+    setBuilderMode("release");
+    applyReleaseSelection([initialReleaseId]);
+    onConsumedInitialRelease?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialReleaseId]);
 
   const selected = useMemo(
     () => reports.find((r) => r.id === selectedId) ?? null,
@@ -345,25 +421,174 @@ export function CoverageReportsPanel({
       <div className="space-y-4">
         <div className="surface-card space-y-3 p-4">
           <h2 className="font-display text-lg text-brand">New coverage book</h2>
+
+          {/* Builder Mode Selector */}
+          <div className="flex gap-1 rounded-lg bg-mist/60 p-1 text-xs">
+            {(
+              [
+                ["release", "Press release"],
+                ["period", "Time period"],
+                ["manual", "Manual"],
+              ] as const
+            ).map(([mode, label]) => (
+              <button
+                key={mode}
+                type="button"
+                onClick={() => setBuilderMode(mode)}
+                className={`flex-1 rounded-md px-2 py-1.5 font-medium transition ${
+                  builderMode === mode
+                    ? "bg-white text-brand shadow-sm"
+                    : "text-muted hover:text-brand"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          {builderMode === "release" ? (
+            <div className="space-y-1.5">
+              <div className="text-xs font-medium text-muted">
+                Select one or more press releases
+              </div>
+              <div className="max-h-36 space-y-1 overflow-y-auto rounded-md border border-brand/10 p-2">
+                {releases.length === 0 ? (
+                  <p className="text-xs text-muted">No press releases yet.</p>
+                ) : (
+                  releases.map((rel) => {
+                    const count = coverage.filter(
+                      (c) => c.content_id === rel.id
+                    ).length;
+                    const checked = selectedReleaseIds.includes(rel.id);
+                    return (
+                      <label
+                        key={rel.id}
+                        className="flex items-start gap-2 text-xs"
+                      >
+                        <input
+                          type="checkbox"
+                          className="mt-0.5"
+                          checked={checked}
+                          onChange={(e) => {
+                            const next = e.target.checked
+                              ? [...selectedReleaseIds, rel.id]
+                              : selectedReleaseIds.filter(
+                                  (id) => id !== rel.id
+                                );
+                            applyReleaseSelection(next);
+                          }}
+                        />
+                        <span className="min-w-0 flex-1">
+                          <span className="line-clamp-1 font-medium text-brand">
+                            {rel.title}
+                          </span>
+                          <span className="text-muted">
+                            {count} {count === 1 ? "clip" : "clips"}
+                          </span>
+                        </span>
+                      </label>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          ) : null}
+
+          {builderMode === "period" ? (
+            <div className="space-y-2">
+              <div className="flex flex-wrap gap-1.5">
+                {(() => {
+                  const now = new Date();
+                  const y = now.getFullYear();
+                  const q = (Math.floor(now.getMonth() / 3) + 1) as
+                    | 1
+                    | 2
+                    | 3
+                    | 4;
+                  const prevQ = (q === 1 ? 4 : q - 1) as 1 | 2 | 3 | 4;
+                  const prevQYear = q === 1 ? y - 1 : y;
+                  const presets = [
+                    { ...quarterBounds(y, q), btn: "This quarter" },
+                    { ...quarterBounds(prevQYear, prevQ), btn: "Last quarter" },
+                    { from: `${y}-01-01`, to: `${y}-12-31`, label: `${y}`, btn: `Year ${y}` },
+                    { from: `${y - 1}-01-01`, to: `${y - 1}-12-31`, label: `${y - 1}`, btn: `Year ${y - 1}` },
+                  ];
+                  return presets.map((p) => (
+                    <button
+                      key={p.btn}
+                      type="button"
+                      onClick={() => applyPeriodSelection(p.from, p.to, p.label)}
+                      className="rounded-md border border-brand/15 bg-white px-2 py-1 text-xs text-brand hover:border-[#007DC5] hover:text-[#007DC5]"
+                    >
+                      {p.btn}
+                    </button>
+                  ));
+                })()}
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <label className="block text-xs">
+                  <span className="text-muted">From</span>
+                  <input
+                    type="date"
+                    className="mt-1 w-full rounded-md border border-brand/15 px-2 py-1.5 text-xs"
+                    value={periodFrom}
+                    onChange={(e) =>
+                      applyPeriodSelection(e.target.value, periodTo)
+                    }
+                  />
+                </label>
+                <label className="block text-xs">
+                  <span className="text-muted">To</span>
+                  <input
+                    type="date"
+                    className="mt-1 w-full rounded-md border border-brand/15 px-2 py-1.5 text-xs"
+                    value={periodTo}
+                    onChange={(e) =>
+                      applyPeriodSelection(periodFrom, e.target.value)
+                    }
+                  />
+                </label>
+              </div>
+            </div>
+          ) : null}
+
           <label className="block text-sm">
             <span className="text-muted">Title</span>
             <input
               className="mt-1 w-full rounded-md border border-brand/15 px-3 py-2"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="Campaign headline"
+              placeholder="Campaign or period headline"
             />
           </label>
           <label className="block text-sm">
             <span className="text-muted">Summary</span>
             <textarea
               className="mt-1 w-full rounded-md border border-brand/15 px-3 py-2"
-              rows={3}
+              rows={2}
               value={summary}
               onChange={(e) => setSummary(e.target.value)}
             />
           </label>
-          <div className="max-h-48 space-y-1 overflow-y-auto rounded-md border border-brand/10 p-2">
+          <div className="flex items-center justify-between text-xs text-muted">
+            <span>
+              <strong className="font-semibold text-brand">
+                {selectedClipIds.length}
+              </strong>{" "}
+              of {coverage.length}{" "}
+              {coverage.length === 1 ? "clip" : "clips"} selected
+            </span>
+            {selectedClipIds.length > 0 ? (
+              <button
+                type="button"
+                onClick={() => setSelectedClipIds([])}
+                className="text-accent hover:underline"
+              >
+                Clear
+              </button>
+            ) : null}
+          </div>
+          <div className="max-h-40 space-y-1 overflow-y-auto rounded-md border border-brand/10 p-2">
             {coverage.length === 0 ? (
               <p className="text-sm text-muted">
                 Log coverage clips first, then add them here.

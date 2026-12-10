@@ -187,9 +187,6 @@ export function CoverageBookView({
                         <span className="font-display text-xl font-semibold text-white/90">
                           {outletInitials(item.outlet, item.title)}
                         </span>
-                        <span className="mt-1 line-clamp-1 text-[11px] text-white/65">
-                          {item.outlet || "Coverage"}
-                        </span>
                       </div>
                     )}
                     <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#071A2E]/85 via-[#071A2E]/30 to-transparent px-2.5 pb-2 pt-5">

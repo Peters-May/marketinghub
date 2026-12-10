@@ -171,6 +171,9 @@ export function PrClient({
   const [search, setSearch] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [reportPresetReleaseId, setReportPresetReleaseId] = useState<
+    string | null
+  >(null);
 
   const [newsroomForm, setNewsroomForm] = useState({
     title: initialNewsroom.title,
@@ -865,6 +868,19 @@ export function PrClient({
           newsroomDescription={newsroom.description}
           spokespeople={spokespeople}
           startNew={openNewRelease}
+          coverageCountByRelease={coverage.reduce<Record<string, number>>(
+            (acc, clip) => {
+              if (clip.content_id) {
+                acc[clip.content_id] = (acc[clip.content_id] ?? 0) + 1;
+              }
+              return acc;
+            },
+            {}
+          )}
+          onCreateCoverageReport={(releaseId) => {
+            setReportPresetReleaseId(releaseId);
+            openTab("reports");
+          }}
           onRelease={(item) =>
             setContent((prev) => {
               const without = prev.filter((c) => c.id !== item.id);
@@ -920,7 +936,10 @@ export function PrClient({
       {tab === "reports" ? (
         <CoverageReportsPanel
           coverage={coverage}
+          releases={releases}
           initialReports={initialCoverageReports}
+          initialReleaseId={reportPresetReleaseId}
+          onConsumedInitialRelease={() => setReportPresetReleaseId(null)}
           busy={busy}
           onBusy={setBusy}
           onMessage={setMessage}
