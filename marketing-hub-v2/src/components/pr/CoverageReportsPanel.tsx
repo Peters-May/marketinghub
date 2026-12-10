@@ -598,6 +598,23 @@ export function CoverageReportsPanel({
                         <button
                           type="button"
                           disabled={busy}
+                          aria-pressed={item.featured === true}
+                          onClick={() =>
+                            void updateItem(item.coverage_id, {
+                              featured: !item.featured,
+                            })
+                          }
+                          className={`rounded border px-2 py-1 text-xs font-medium ${
+                            item.featured
+                              ? "border-[#007DC5] bg-[#007DC5] text-white"
+                              : "border-brand/15 text-brand hover:border-[#007DC5]"
+                          }`}
+                        >
+                          {item.featured ? "Highlighted" : "Highlight"}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
                           onClick={() => void moveItem(item.coverage_id, -1)}
                           className="rounded border border-brand/15 px-2 py-1 text-xs"
                         >

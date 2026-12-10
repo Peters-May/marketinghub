@@ -646,6 +646,7 @@ export type PrCoverageReportItem = {
   domain_authority: number | null;
   notes: string;
   sort_order: number;
+  featured?: boolean;
 };
 
 export type PrCoverageReportStatus = "draft" | "published";

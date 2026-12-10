@@ -5,12 +5,25 @@ import { getPublicCoverageReportByShareToken } from "@/lib/data/repos";
 export const dynamic = "force-dynamic";
 export const fetchCache = "force-no-store";
 
-export const metadata: Metadata = {
-  title: "Coverage report",
-  robots: { index: false, follow: false },
-};
-
 type Props = { params: Promise<{ token: string }> | { token: string } };
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const resolved = await Promise.resolve(params);
+  const report = await getPublicCoverageReportByShareToken(
+    resolved.token || ""
+  );
+  if (!report) {
+    return {
+      title: "Coverage report",
+      robots: { index: false, follow: false },
+    };
+  }
+  return {
+    title: `${report.title} · Peters & May`,
+    description: report.summary || undefined,
+    robots: { index: false, follow: false },
+  };
+}
 
 export default async function SharedCoverageReportPage({ params }: Props) {
   const resolved = await Promise.resolve(params);
@@ -31,7 +44,7 @@ export default async function SharedCoverageReportPage({ params }: Props) {
 
   return (
     <main className="min-h-screen bg-[#E3E6E9]/40 print:bg-white">
-      <CoverageBookView report={report} />
+      <CoverageBookView report={report} showNav />
     </main>
   );
 }

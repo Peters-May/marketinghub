@@ -83,6 +83,7 @@ export function normalizePrCoverageReportItem(
       typeof item.sort_order === "number" && Number.isFinite(item.sort_order)
         ? item.sort_order
         : index,
+    featured: item.featured === true,
   };
 }
 
@@ -193,4 +194,209 @@ export function formatCoverageMetric(value: number | null): string {
     return formatCompact(value / 1_000, "K");
   }
   return String(Math.round(value));
+}
+
+const SHORT_MONTHS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+] as const;
+
+function parseIsoDateParts(
+  iso: string | null | undefined
+): { year: number; month: number; day: number; ms: number } | null {
+  if (!iso) return null;
+  const trimmed = iso.trim();
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(trimmed);
+  if (match) {
+    const year = Number(match[1]);
+    const month = Number(match[2]) - 1;
+    const day = Number(match[3]);
+    if (month >= 0 && month <= 11 && day >= 1 && day <= 31) {
+      return { year, month, day, ms: Date.UTC(year, month, day) };
+    }
+  }
+  const d = new Date(trimmed);
+  if (Number.isNaN(d.getTime())) return null;
+  return {
+    year: d.getUTCFullYear(),
+    month: d.getUTCMonth(),
+    day: d.getUTCDate(),
+    ms: Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()),
+  };
+}
+
+export function formatCoverageDate(iso: string | null | undefined): string {
+  const parts = parseIsoDateParts(iso);
+  if (!parts) return "";
+  return `${parts.day} ${SHORT_MONTHS[parts.month]} ${parts.year}`;
+}
+
+export function getCoverageReportDateRange(
+  items: PrCoverageReportItem[]
+): string | null {
+  const parsed = items
+    .map((item) => parseIsoDateParts(item.published_at))
+    .filter((p): p is NonNullable<typeof p> => p !== null)
+    .sort((a, b) => a.ms - b.ms);
+  if (parsed.length === 0) return null;
+  const first = parsed[0]!;
+  const last = parsed[parsed.length - 1]!;
+  if (first.ms === last.ms) {
+    return `${first.day} ${SHORT_MONTHS[first.month]} ${first.year}`;
+  }
+  if (first.year === last.year) {
+    return `${first.day} ${SHORT_MONTHS[first.month]} – ${last.day} ${SHORT_MONTHS[last.month]} ${last.year}`;
+  }
+  return `${first.day} ${SHORT_MONTHS[first.month]} ${first.year} – ${last.day} ${SHORT_MONTHS[last.month]} ${last.year}`;
+}
+
+export type CoverageHighlightsResult = {
+  items: PrCoverageReportItem[];
+  curated: boolean;
+};
+
+export function getCoverageHighlights(
+  items: PrCoverageReportItem[],
+  fallbackLimit = 3
+): CoverageHighlightsResult {
+  const sorted = [...items].sort((a, b) => a.sort_order - b.sort_order);
+  const pinned = sorted.filter((item) => item.featured === true);
+  if (pinned.length > 0) {
+    return { items: pinned, curated: true };
+  }
+  const ranked = [...sorted]
+    .sort((a, b) => {
+      const viewsDiff = (b.estimated_views ?? -1) - (a.estimated_views ?? -1);
+      if (viewsDiff !== 0) return viewsDiff;
+      const audDiff = (b.audience ?? -1) - (a.audience ?? -1);
+      if (audDiff !== 0) return audDiff;
+      const daDiff = (b.domain_authority ?? -1) - (a.domain_authority ?? -1);
+      if (daDiff !== 0) return daDiff;
+      return a.sort_order - b.sort_order;
+    })
+    .slice(0, fallbackLimit);
+  return { items: ranked, curated: false };
+}
+
+export type CoverageChannelBreakdown = {
+  channel: Exclude<PrCoverageChannel, "">;
+  label: string;
+  count: number;
+  sharePct: number;
+  estimatedViews: number;
+  audience: number;
+};
+
+export function summarizeCoverageByChannel(
+  items: PrCoverageReportItem[]
+): CoverageChannelBreakdown[] {
+  const total = items.length;
+  if (total === 0) return [];
+  const groups = groupCoverageReportItemsByChannel(items);
+  return groups.map((group) => {
+    let estimatedViews = 0;
+    let audience = 0;
+    for (const item of group.items) {
+      if (item.estimated_views != null) estimatedViews += item.estimated_views;
+      if (item.audience != null) audience += item.audience;
+    }
+    return {
+      channel: group.channel,
+      label: group.label,
+      count: group.items.length,
+      sharePct: Math.round((group.items.length / total) * 100),
+      estimatedViews,
+      audience,
+    };
+  });
+}
+
+export type CoverageMonthBucket = {
+  key: string;
+  label: string;
+  count: number;
+  estimatedViews: number;
+};
+
+export function summarizeCoverageByMonth(
+  items: PrCoverageReportItem[]
+): CoverageMonthBucket[] {
+  const map = new Map<string, CoverageMonthBucket>();
+  for (const item of items) {
+    const parts = parseIsoDateParts(item.published_at);
+    if (!parts) continue;
+    const key = `${parts.year}-${String(parts.month + 1).padStart(2, "0")}`;
+    const existing = map.get(key) ?? {
+      key,
+      label: `${SHORT_MONTHS[parts.month]} ${String(parts.year).slice(-2)}`,
+      count: 0,
+      estimatedViews: 0,
+    };
+    existing.count += 1;
+    if (item.estimated_views != null) {
+      existing.estimatedViews += item.estimated_views;
+    }
+    map.set(key, existing);
+  }
+  return Array.from(map.values()).sort((a, b) => a.key.localeCompare(b.key));
+}
+
+export type CoverageTopOutlet = {
+  outlet: string;
+  count: number;
+  estimatedViews: number;
+  audience: number;
+  maxDomainAuthority: number | null;
+};
+
+export function summarizeTopOutlets(
+  items: PrCoverageReportItem[],
+  limit = 5
+): CoverageTopOutlet[] {
+  const map = new Map<string, CoverageTopOutlet>();
+  for (const item of items) {
+    const outlet = item.outlet.trim() || "Unspecified outlet";
+    const key = outlet.toLowerCase();
+    const existing = map.get(key) ?? {
+      outlet,
+      count: 0,
+      estimatedViews: 0,
+      audience: 0,
+      maxDomainAuthority: null,
+    };
+    existing.count += 1;
+    if (item.estimated_views != null) {
+      existing.estimatedViews += item.estimated_views;
+    }
+    if (item.audience != null) {
+      existing.audience += item.audience;
+    }
+    if (item.domain_authority != null) {
+      existing.maxDomainAuthority =
+        existing.maxDomainAuthority == null
+          ? item.domain_authority
+          : Math.max(existing.maxDomainAuthority, item.domain_authority);
+    }
+    map.set(key, existing);
+  }
+  return Array.from(map.values())
+    .sort((a, b) => {
+      if (b.count !== a.count) return b.count - a.count;
+      if (b.estimatedViews !== a.estimatedViews) {
+        return b.estimatedViews - a.estimatedViews;
+      }
+      if (b.audience !== a.audience) return b.audience - a.audience;
+      return a.outlet.localeCompare(b.outlet);
+    })
+    .slice(0, limit);
 }
