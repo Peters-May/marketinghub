@@ -24,6 +24,7 @@ import {
   recipientsToCsv,
 } from "@/lib/email/compose";
 import { isContactSegment } from "@/lib/contacts/segments";
+import { isPressRelease } from "@/lib/pr/pipeline";
 import { plainTextFromHtml } from "@/lib/plain-text";
 
 type WizardStep = "write" | "recipients" | "personalize" | "export";
@@ -35,18 +36,6 @@ const STEPS: { id: WizardStep; label: string }[] = [
   { id: "personalize", label: "Personalise" },
   { id: "export", label: "Export" },
 ];
-
-function isPressRelease(c: ContentItem): boolean {
-  const type = (c.content_type || "").toLowerCase();
-  const cat = (c.category || "").toLowerCase();
-  const channels = (c.channel || []).map((x) => x.toLowerCase());
-  return (
-    type === "pr" ||
-    type === "press" ||
-    cat === "press release" ||
-    channels.includes("pr")
-  );
-}
 
 function isPitch(p: PrPitch): boolean {
   return p.channel !== "marketing";

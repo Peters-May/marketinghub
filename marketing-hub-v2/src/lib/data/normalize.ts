@@ -209,12 +209,17 @@ export function primaryCanvaUrl(
   return parseAssetUrls(raw).find((u) => isCanvaUrl(u)) ?? "";
 }
 
-function detectPlatform(...parts: string[]): string | null {
-  const hay = parts.filter(Boolean).join(" ");
+function firstPlatformHint(hay: string, includePress: boolean): string | null {
   for (const hint of PLATFORM_HINTS) {
+    if (!includePress && hint.channel === "PR") continue;
     if (hint.re.test(hay)) return hint.channel;
   }
   return null;
+}
+
+/** Networks named in a title or caption. "Release" in body copy is not a PR channel. */
+function detectPlatformFromCopy(...parts: string[]): string | null {
+  return firstPlatformHint(parts.filter(Boolean).join(" "), false);
 }
 
 /**
@@ -311,6 +316,15 @@ export function isSocialContentItem(item: {
   const type = (item.content_type || "").trim().toLowerCase();
   const channels = parseChannels(item.channel).map((c) => c.toLowerCase());
   if (NON_SOCIAL_TYPES.has(type)) return false;
+  // Copy that says "press" or "release" used to store the channel as PR.
+  // The row is still a social post.
+  if (
+    (type === "social" || type.includes("social")) &&
+    channels.length > 0 &&
+    channels.every((c) => c === "pr" || c === "press")
+  ) {
+    return true;
+  }
   if (
     channels.length > 0 &&
     channels.every((c) => NON_SOCIAL_CHANNELS.has(c))
@@ -335,7 +349,7 @@ export function normalizeChannel(
 ): string {
   const s = (raw ?? "").trim();
   if (!s || GENERIC_SOCIAL.test(s)) {
-    return detectPlatform(title, notes, s) || "LinkedIn";
+    return detectPlatformFromCopy(title, notes, s) || "LinkedIn";
   }
   const lower = s.toLowerCase();
   if (lower === "editorial") return "Editorial";
@@ -344,7 +358,7 @@ export function normalizeChannel(
   if (lower === "content") return "Article";
   if (lower === "pr" || lower === "press") return "PR";
 
-  const fromRaw = detectPlatform(s);
+  const fromRaw = firstPlatformHint(s, true);
   if (fromRaw) return fromRaw;
 
   // Title-case single tokens; leave multi-word as-is if already readable
@@ -376,6 +390,32 @@ export function normalizeChannels(
   }
   if (unique.length) return unique;
   return [normalizeChannel("", title, notes)];
+}
+
+/**
+ * Social rows whose only channel is PR were tagged from words in the copy
+ * ("press", "release"), not from a press-release outlet.
+ */
+export function channelsForSocialItem(item: {
+  content_type?: string | null;
+  channel?: unknown;
+  title?: string | null;
+  caption?: string | null;
+  notes?: string | null;
+}): string[] {
+  const channel = normalizeChannels(item.channel, item.title ?? "", item.notes ?? "");
+  const type = (item.content_type || "").trim().toLowerCase();
+  if (type !== "social" && !type.includes("social")) return channel;
+  const lower = channel.map((c) => c.toLowerCase());
+  if (!lower.length || !lower.every((c) => c === "pr" || c === "press")) {
+    return channel;
+  }
+  const named = detectPlatformFromCopy(
+    item.title ?? "",
+    item.caption ?? "",
+    item.notes ?? ""
+  );
+  return [named || "LinkedIn"];
 }
 
 const EVENT_TYPE_MAP: Record<string, string> = {

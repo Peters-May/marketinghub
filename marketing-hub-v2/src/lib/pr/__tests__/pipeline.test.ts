@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildPrPipeline } from "@/lib/pr/pipeline";
+import { buildPrPipeline, isPressRelease } from "@/lib/pr/pipeline";
 import type { ContentItem, PrPitch } from "@/lib/types";
 
 function release(
@@ -60,6 +60,26 @@ describe("PR pipeline", () => {
     })[0];
     expect(row?.stage).toBe("pitched");
     expect(row?.pitchId).toBeNull();
+  });
+
+  it("does not list a social post in PR when the channel was stored as PR", () => {
+    expect(
+      isPressRelease({
+        content_type: "Social",
+        category: "",
+        channel: ["PR"],
+      })
+    ).toBe(false);
+  });
+
+  it("still lists an editorial story filed on the PR channel", () => {
+    expect(
+      isPressRelease({
+        content_type: "Editorial",
+        category: "Expert Insights",
+        channel: ["Editorial", "PR"],
+      })
+    ).toBe(true);
   });
 
   it("does not treat a marketing send as a pitch", () => {

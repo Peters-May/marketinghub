@@ -28,6 +28,7 @@ import { MonitoringPanel } from "@/components/pr/MonitoringPanel";
 import { CoverageClipsPanel } from "@/components/pr/CoverageClipsPanel";
 import { CoverageReportsPanel } from "@/components/pr/CoverageReportsPanel";
 import { DEFAULT_MONITOR_SETTINGS } from "@/lib/pr/monitor-settings";
+import { isPressRelease } from "@/lib/pr/pipeline";
 import type { PrCoverageReport } from "@/lib/types";
 
 export type PrSection =
@@ -128,18 +129,6 @@ type Props = {
   prefillContentId?: string | null;
   openNewRelease?: boolean;
 };
-
-function isPressRelease(c: ContentItem): boolean {
-  const type = (c.content_type || "").toLowerCase();
-  const cat = (c.category || "").toLowerCase();
-  const channels = (c.channel || []).map((x) => x.toLowerCase());
-  return (
-    type === "pr" ||
-    type === "press" ||
-    cat === "press release" ||
-    channels.includes("pr")
-  );
-}
 
 export function PrClient({
   initialContacts,

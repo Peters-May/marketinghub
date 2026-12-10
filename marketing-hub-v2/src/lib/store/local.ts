@@ -20,8 +20,8 @@ import {
 import { createSeedStore } from "@/lib/store/seed";
 import { getDataDir } from "@/lib/store/paths";
 import {
+  channelsForSocialItem,
   normalizeContentType,
-  normalizeChannels,
 } from "@/lib/data/normalize";
 import { allowDemoAuth } from "@/lib/auth/config";
 import { hasServiceRoleKey } from "@/lib/supabase/admin";
@@ -53,7 +53,13 @@ function migrateContent(items: ContentItem[] | undefined): ContentItem[] | undef
   if (!items) return items;
   return items.map((item) => {
     const legacy = item as ContentItem & { channel?: string | string[] };
-    const channel = normalizeChannels(legacy.channel);
+    const channel = channelsForSocialItem({
+      content_type: item.content_type,
+      channel: legacy.channel,
+      title: item.title,
+      caption: item.caption,
+      notes: item.notes,
+    });
     return {
       ...item,
       channel,

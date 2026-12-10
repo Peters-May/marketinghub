@@ -2,7 +2,11 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { PlatformPostPreview } from "@/components/social/PlatformPostPreview";
-import { normalizeChannels } from "@/lib/data/normalize";
+import {
+  channelsForSocialItem,
+  isSocialContentItem,
+  normalizeChannels,
+} from "@/lib/data/normalize";
 import { resolvePreviewPlatforms } from "@/lib/social/platforms";
 
 describe("resolvePreviewPlatforms", () => {
@@ -56,6 +60,40 @@ describe("normalizeChannels", () => {
   it("leaves non-social outlets unchanged", () => {
     expect(normalizeChannels(["Editorial"])).toEqual(["Editorial"]);
     expect(normalizeChannels(["Newsletter", "PR"])).toEqual(["Newsletter", "PR"]);
+  });
+
+  it("does not treat the word release in a social caption as a PR channel", () => {
+    expect(
+      normalizeChannels(
+        ["Social"],
+        "Customs Bonded Warehousing",
+        "defer duties and VAT until release"
+      )
+    ).toEqual(["LinkedIn"]);
+    expect(normalizeChannels(["Press release"])).toEqual(["PR"]);
+  });
+});
+
+describe("social posts mis-tagged as PR", () => {
+  it("keeps a social post on the social calendar when its channel is only PR", () => {
+    const item = {
+      content_type: "Social",
+      channel: ["PR"],
+      title: "Customs Bonded Warehousing",
+    };
+    expect(isSocialContentItem(item)).toBe(true);
+    expect(
+      channelsForSocialItem({
+        ...item,
+        notes: "defer duties and VAT until release",
+      })
+    ).toEqual(["LinkedIn"]);
+  });
+
+  it("leaves a newsletter that was stored as social on the content side", () => {
+    const item = { content_type: "Social", channel: ["Newsletter"] };
+    expect(isSocialContentItem(item)).toBe(false);
+    expect(channelsForSocialItem(item)).toEqual(["Newsletter"]);
   });
 });
 

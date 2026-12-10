@@ -26,6 +26,9 @@ const STATUS_LABEL: Record<ContentStatus, string> = {
 };
 
 function statusTone(status: ContentStatus) {
+  if (status === "scheduled") {
+    return "bg-emerald-600 text-white border-emerald-600";
+  }
   return statusChipClass(status);
 }
 
@@ -57,10 +60,15 @@ export function ContentCalendarCard({
   const notesPreview = plainTextFromHtml(item.notes).slice(0, 120);
   const preview = item.title?.trim() || notesPreview || "Untitled";
 
+  const isScheduled = item.status === "scheduled";
+
   return (
     <div
       className={cn(
-        "hub-cal-card flex w-full flex-col overflow-hidden rounded-lg border border-slate-200/90 bg-white text-left shadow-sm",
+        "hub-cal-card flex w-full flex-col overflow-hidden rounded-lg border text-left shadow-sm",
+        isScheduled
+          ? "border-emerald-300 border-l-[3px] border-l-emerald-600 bg-emerald-50/70"
+          : "border-slate-200/90 bg-white",
         compact ? "gap-1 p-1.5" : "gap-1.5 p-2"
       )}
     >

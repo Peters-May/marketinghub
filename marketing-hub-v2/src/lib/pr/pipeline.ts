@@ -1,4 +1,5 @@
 import type { ContentItem, EmailCampaign, PrCoverage, PrPitch } from "@/lib/types";
+import { isSocialContentItem } from "@/lib/data/normalize";
 
 const PIPELINE_STATUSES = new Set(["review", "approved", "scheduled", "published"]);
 
@@ -26,6 +27,7 @@ export type PrPipelineRow = {
 };
 
 export function isPressRelease(item: Pick<ContentItem, "content_type" | "category" | "channel">) {
+  if (isSocialContentItem(item)) return false;
   const type = (item.content_type || "").toLowerCase();
   const category = (item.category || "").toLowerCase();
   const channels = (item.channel || []).map((value) => value.toLowerCase());
