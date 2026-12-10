@@ -116,6 +116,31 @@ export function textContainsKeywordPhrase(
   return analyseMentionText(text, keywords).kind === "phrase";
 }
 
+/**
+ * Strict gate used when importing mentions from a feed. Only the full brand
+ * phrase counts, with "&" and "and" interchangeable (for example
+ * "Peters & May" or "Peters and May"). Loose forms such as "Peters May" and
+ * "Peters ... may" as a verb are rejected.
+ */
+export function containsStrictBrandPhrase(
+  text: string,
+  keywords: string
+): boolean {
+  const phrases = splitKeywordTerms(keywords);
+  return phrases.some((phrase) => {
+    const words = phrase
+      .replace(/\s+/g, " ")
+      .trim()
+      .split(/\s*&\s*|\s+and\s+/i)
+      .map((part) => part.trim())
+      .filter(Boolean);
+    if (words.length < 2) return false;
+    const body = words.map((part) => escapeRegExp(part)).join("\\s*(?:&|and)\\s*");
+    const re = new RegExp(`(?<![A-Za-z0-9])${body}(?![A-Za-z0-9])`, "i");
+    return re.test(text);
+  });
+}
+
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }

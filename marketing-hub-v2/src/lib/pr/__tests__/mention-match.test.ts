@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   analyseMentionText,
+  containsStrictBrandPhrase,
   highlightParts,
   mentionMatchNote,
   textContainsKeywordPhrase,
@@ -97,10 +98,40 @@ describe("mentionMatchNote", () => {
     expect(first.startsWith("newsapi:")).toBe(true);
   });
 
-  it("searches the brand name with and without the ampersand", () => {
+  it("searches the brand name with & and and, but not the loose 'Peters May' form", () => {
     expect(newsApiKeywordQuery(keywords)).toBe(
-      '"Peters & May" OR "Peters and May" OR "Peters May"'
+      '"Peters & May" OR "Peters and May"'
     );
+  });
+
+  it("rejects loose person and verb matches in the strict feed gate", () => {
+    expect(
+      containsStrictBrandPhrase(
+        "Teen accused of killing 10-year-old cousin Lily Peters may avoid November trial",
+        keywords
+      )
+    ).toBe(false);
+    expect(
+      containsStrictBrandPhrase(
+        "Winston Peters may seek to regurgitate monetary policy",
+        keywords
+      )
+    ).toBe(false);
+    expect(
+      containsStrictBrandPhrase("Peters May moved the yacht", keywords)
+    ).toBe(false);
+  });
+
+  it("accepts the brand name with & or and in the strict feed gate", () => {
+    expect(
+      containsStrictBrandPhrase("Peters & May completes shipment", keywords)
+    ).toBe(true);
+    expect(
+      containsStrictBrandPhrase("Peters and May completes shipment", keywords)
+    ).toBe(true);
+    expect(
+      containsStrictBrandPhrase("Peters&May completes shipment", keywords)
+    ).toBe(true);
   });
 
   it("explains when nothing visible matched", () => {

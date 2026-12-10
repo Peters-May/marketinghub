@@ -6,6 +6,7 @@ import {
   newsApiLanguageParam,
   parseGoogleNewsRss,
 } from "@/lib/pr/monitor-fetch";
+import { htmlToPlainText } from "@/lib/pr/mention-normalize";
 
 describe("newsApiLanguageParam", () => {
   it("returns the first valid language code", () => {
@@ -46,7 +47,7 @@ describe("Google News RSS", () => {
           <title>Peters &amp; May completes yacht shipment - Boat International</title>
           <link>https://news.google.com/rss/articles/abc</link>
           <pubDate>Tue, 10 Mar 2026 08:30:00 GMT</pubDate>
-          <description>&lt;a href="https://example.com"&gt;Peters &amp;amp; May&lt;/a&gt; transported a 45m yacht.</description>
+          <description>&lt;a href="https://example.com"&gt;Peters &amp;amp; May completes yacht shipment&lt;/a&gt; &lt;font color="#6f6f6f"&gt;Boat International&lt;/font&gt;</description>
           <source url="https://www.boatinternational.com">Boat International</source>
         </item>
         <item>
@@ -68,8 +69,57 @@ describe("Google News RSS", () => {
       title: "Peters & May completes yacht shipment",
       outlet: "Boat International",
       published_at: "2026-03-10T08:30:00.000Z",
+      snippet: "",
     });
     expect(items[0]?.external_id).toMatch(/^gnews:/);
+  });
+
+  it("keeps a clean plain-text excerpt when the feed has one", () => {
+    const xml = `<rss><channel><item>
+      <title>Peters &amp; May reports record year - Marine Industry News</title>
+      <link>https://news.google.com/rss/articles/ghi</link>
+      <pubDate>Wed, 07 Jan 2026 10:00:00 GMT</pubDate>
+      <description>&lt;a href="https://x"&gt;Peters &amp;amp; May reports record year&lt;/a&gt; Group performance rose across forwarding.&lt;font&gt; Marine Industry News&lt;/font&gt;</description>
+      <source>Marine Industry News</source>
+    </item></channel></rss>`;
+    const [item] = parseGoogleNewsRss(xml, {
+      keywords: "Peters & May",
+      exclusions: "",
+      language: "en",
+    });
+    expect(item?.snippet).toBe("Group performance rose across forwarding.");
+    expect(item?.snippet).not.toMatch(/[<>]|&amp;|href/);
+  });
+
+  it("drops loose matches such as a person named Peters with the verb may", () => {
+    const xml = `<rss><channel><item>
+      <title>Teen accused of killing 10-year-old cousin Lily Peters may avoid November trial - 930 WFMD Free Talk</title>
+      <link>https://news.google.com/rss/articles/jkl</link>
+      <pubDate>Sun, 09 Aug 2026 10:00:00 GMT</pubDate>
+      <description>&lt;a href="https://x"&gt;Teen accused of killing cousin&lt;/a&gt; &lt;font&gt;930 WFMD Free Talk&lt;/font&gt;</description>
+      <source>930 WFMD Free Talk</source>
+    </item></channel></rss>`;
+    expect(
+      parseGoogleNewsRss(xml, {
+        keywords: "Peters & May, Peters and May",
+        exclusions: "",
+        language: "en",
+      })
+    ).toHaveLength(0);
+  });
+});
+
+describe("htmlToPlainText", () => {
+  it("removes double-escaped anchor and font markup", () => {
+    expect(
+      htmlToPlainText(
+        '&lt;a href="https://x"&gt;Later Bookings &amp;amp; Routes&lt;/a&gt; &lt;font color="#6f6f6f"&gt;At Sea&lt;/font&gt;'
+      )
+    ).toBe("Later Bookings & Routes At Sea");
+  });
+
+  it("leaves plain text alone", () => {
+    expect(htmlToPlainText("Peters & May")).toBe("Peters & May");
   });
 });
 

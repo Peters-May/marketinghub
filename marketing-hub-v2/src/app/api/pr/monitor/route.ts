@@ -4,6 +4,7 @@ import { jsonError, jsonOk, requireAdmin } from "@/lib/api";
 import {
   createPrCoverage,
   createPrMonitorQuery,
+  deletePrMonitorMention,
   deletePrMonitorQuery,
   getPrMonitorSettings,
   listPrMonitorMentions,
@@ -14,6 +15,7 @@ import {
   upsertPrMonitorMentions,
 } from "@/lib/data/repos";
 import { normalizeSentiment } from "@/lib/pr/mention-normalize";
+import { containsStrictBrandPhrase } from "@/lib/pr/mention-match";
 import { runMonitorQuery } from "@/lib/pr/monitor-run";
 import type {
   PrCoverageSentiment,
@@ -90,6 +92,27 @@ export async function POST(request: NextRequest) {
       added: result.added,
       news_api_configured: Boolean(process.env.NEWS_API_KEY?.trim()),
     });
+  }
+
+  if (action === "purge_unmatched_mentions") {
+    // Removes fetched mentions (Google News / NewsAPI) that do not contain the
+    // full brand phrase for their query. Promoted and manually logged clips are kept.
+    const [queries, mentions] = await Promise.all([
+      listPrMonitorQueries(),
+      listPrMonitorMentions(),
+    ]);
+    const keywordsByQuery = new Map(queries.map((q) => [q.id, q.keywords]));
+    let removed = 0;
+    for (const mention of mentions) {
+      if (mention.source === "manual" || mention.status === "promoted") continue;
+      const keywords = keywordsByQuery.get(mention.query_id);
+      if (!keywords) continue;
+      const text = `${mention.title} ${mention.snippet} ${mention.outlet}`;
+      if (containsStrictBrandPhrase(text, keywords)) continue;
+      await deletePrMonitorMention(mention.id);
+      removed += 1;
+    }
+    return jsonOk({ removed });
   }
 
   if (action === "dismiss_mention") {

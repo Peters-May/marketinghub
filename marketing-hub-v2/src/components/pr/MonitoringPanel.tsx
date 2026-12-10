@@ -290,6 +290,35 @@ export function MonitoringPanel({
     await onRefresh();
   }
 
+  async function purgeUnmatched() {
+    if (
+      !confirm(
+        "Remove fetched mentions that do not contain the full brand name? Promoted and manually logged clips are kept."
+      )
+    ) {
+      return;
+    }
+    onBusy(true);
+    onMessage("");
+    try {
+      const res = await fetch("/api/pr/monitor", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "purge_unmatched_mentions" }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Could not clean up mentions");
+      await onRefresh();
+      onMessage(
+        `Removed ${data.removed} ${data.removed === 1 ? "mention" : "mentions"} that did not match the brand name. Run the queries again to fetch fresh results.`
+      );
+    } catch (e) {
+      onMessage(e instanceof Error ? e.message : "Could not clean up mentions");
+    } finally {
+      onBusy(false);
+    }
+  }
+
   async function patchMention(
     id: string,
     patch: Partial<{
@@ -386,6 +415,16 @@ export function MonitoringPanel({
         <strong className="font-medium text-brand">Add mention</strong> to log
         clips manually.
       </p>
+      <div>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void purgeUnmatched()}
+          className="rounded-lg border border-brand/15 px-3 py-1.5 text-sm text-brand disabled:opacity-50"
+        >
+          Remove mentions without the brand name
+        </button>
+      </div>
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {[

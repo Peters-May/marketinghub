@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
 import {
+  containsStrictBrandPhrase,
   splitKeywordTerms,
-  textContainsKeywordPhrase,
 } from "@/lib/pr/mention-match";
+import { htmlToPlainText } from "@/lib/pr/mention-normalize";
 
 /**
  * Fetch news mentions for a monitoring query.
@@ -28,7 +29,11 @@ function splitTerms(raw: string): string[] {
   return splitKeywordTerms(raw);
 }
 
-/** Quoted phrases for NewsAPI. Ampersands are also searched as "and" and as adjacent words. */
+/**
+ * Quoted phrases for the search API. "&" and "and" are both searched. The
+ * ampersand-less form ("Peters May") is deliberately not searched because it
+ * matches unrelated people and verbs ("Lily Peters may avoid...").
+ */
 export function newsApiKeywordQuery(keywords: string): string {
   const clauses = splitTerms(keywords).flatMap((phrase) => {
     const clean = phrase.replace(/"/g, "").replace(/\s+/g, " ").trim();
@@ -36,7 +41,6 @@ export function newsApiKeywordQuery(keywords: string): string {
     const forms = new Set<string>([
       clean,
       clean.replace(/\s*&\s*/g, " and ").replace(/\s+/g, " ").trim(),
-      clean.replace(/\s*&\s*/g, " ").replace(/\s+/g, " ").trim(),
       clean.replace(/\s+and\s+/gi, " & ").replace(/\s+/g, " ").trim(),
     ]);
     return [...forms].filter(Boolean).map((form) => `"${form}"`);
@@ -93,25 +97,11 @@ export function googleNewsRssUrl(keywords: string, languages = ""): string {
   return url.toString();
 }
 
-function decodeXmlEntities(raw: string): string {
-  return raw
-    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&amp;/g, "&")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;|&apos;/g, "'")
-    .replace(/&nbsp;/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
 function extractXmlTag(block: string, tag: string): string {
   const match = new RegExp(`<${tag}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${tag}>`, "i").exec(
     block
   );
-  return match ? decodeXmlEntities(match[1] ?? "") : "";
+  return match ? htmlToPlainText(match[1] ?? "") : "";
 }
 
 /** Parse Google News RSS XML into normalised MonitorFetchResult items. */
@@ -141,10 +131,20 @@ export function parseGoogleNewsRss(
     const externalId = googleNewsExternalId(link);
     if (seen.has(externalId)) continue;
 
-    const description = extractXmlTag(block, "description");
-    const hay = `${title} ${description} ${outlet}`;
+    // The description repeats the headline and outlet, so keep only a real excerpt.
+    let description = extractXmlTag(block, "description");
+    if (description.startsWith(title)) {
+      description = description.slice(title.length).trim();
+    }
+    if (outlet && description.endsWith(outlet)) {
+      description = description.slice(0, -outlet.length).trim();
+    }
+
+    const hay = `${title} ${description}`;
     if (exclusions.some((ex) => hay.toLowerCase().includes(ex))) continue;
-    if (!textContainsKeywordPhrase(hay, input.keywords)) continue;
+    if (!containsStrictBrandPhrase(`${title} ${description} ${outlet}`, input.keywords)) {
+      continue;
+    }
 
     const pubDateRaw = extractXmlTag(block, "pubDate");
     let publishedAt: string | null = null;
@@ -391,7 +391,7 @@ export async function fetchMentionsForQuery(input: {
           const description = (article.description || "").trim();
           const hay = `${title} ${description} ${article.content || ""}`;
           if (exclusions.some((ex) => hay.toLowerCase().includes(ex))) continue;
-          if (!textContainsKeywordPhrase(hay, input.keywords)) continue;
+          if (!containsStrictBrandPhrase(hay, input.keywords)) continue;
           seenUrls.add(urlKey);
           seenTitles.add(titleKey);
           out.push({
