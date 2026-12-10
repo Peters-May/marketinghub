@@ -459,42 +459,66 @@ export function MonitoringPanel({
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="surface-card space-y-3 p-4">
           <h2 className="font-display text-lg text-brand">New query</h2>
-          <input
-            className="w-full rounded-md border border-brand/15 px-3 py-2 text-sm"
-            aria-label="Search name"
-            placeholder="Name"
-            value={queryForm.name}
-            onChange={(e) =>
-              setQueryForm((f) => ({ ...f, name: e.target.value }))
-            }
-          />
-          <textarea
-            className="w-full rounded-md border border-brand/15 px-3 py-2 text-sm"
-            aria-label="Keywords"
-            placeholder="Keywords (comma-separated)"
-            value={queryForm.keywords}
-            onChange={(e) =>
-              setQueryForm((f) => ({ ...f, keywords: e.target.value }))
-            }
-          />
-          <textarea
-            className="w-full rounded-md border border-brand/15 px-3 py-2 text-sm"
-            aria-label="Exclusions"
-            placeholder="Exclusions (optional)"
-            value={queryForm.exclusions}
-            onChange={(e) =>
-              setQueryForm((f) => ({ ...f, exclusions: e.target.value }))
-            }
-          />
-          <input
-            className="w-full rounded-md border border-brand/15 px-3 py-2 text-sm"
-            aria-label="Languages"
-            placeholder="Languages (optional, e.g. en — leave blank for all)"
-            value={queryForm.languages}
-            onChange={(e) =>
-              setQueryForm((f) => ({ ...f, languages: e.target.value }))
-            }
-          />
+          <label className="block text-sm">
+            <span className="text-muted">Query name</span>
+            <input
+              className="mt-1 w-full rounded-md border border-brand/15 px-3 py-2 text-sm"
+              aria-label="Search name"
+              placeholder="e.g. Peters & May brand"
+              value={queryForm.name}
+              onChange={(e) =>
+                setQueryForm((f) => ({ ...f, name: e.target.value }))
+              }
+            />
+          </label>
+          <label className="block text-sm">
+            <span className="text-muted">Keywords</span>
+            <span className="block text-xs text-muted">
+              Phrases to search for, separated by commas. Articles must contain
+              the full phrase. &quot;&amp;&quot; and &quot;and&quot; are treated
+              the same.
+            </span>
+            <textarea
+              className="mt-1 w-full rounded-md border border-brand/15 px-3 py-2 text-sm"
+              aria-label="Keywords"
+              placeholder="Peters & May, Peters and May"
+              value={queryForm.keywords}
+              onChange={(e) =>
+                setQueryForm((f) => ({ ...f, keywords: e.target.value }))
+              }
+            />
+          </label>
+          <label className="block text-sm">
+            <span className="text-muted">Exclusions</span>
+            <span className="block text-xs text-muted">
+              Optional. Articles containing any of these words are ignored.
+            </span>
+            <textarea
+              className="mt-1 w-full rounded-md border border-brand/15 px-3 py-2 text-sm"
+              aria-label="Exclusions"
+              placeholder="e.g. vacancy, job"
+              value={queryForm.exclusions}
+              onChange={(e) =>
+                setQueryForm((f) => ({ ...f, exclusions: e.target.value }))
+              }
+            />
+          </label>
+          <label className="block text-sm">
+            <span className="text-muted">Languages</span>
+            <span className="block text-xs text-muted">
+              Optional. A two-letter code such as en. Leave blank for all
+              languages.
+            </span>
+            <input
+              className="mt-1 w-full rounded-md border border-brand/15 px-3 py-2 text-sm"
+              aria-label="Languages"
+              placeholder="e.g. en"
+              value={queryForm.languages}
+              onChange={(e) =>
+                setQueryForm((f) => ({ ...f, languages: e.target.value }))
+              }
+            />
+          </label>
           <button
             type="button"
             disabled={busy || !queryForm.name.trim()}
@@ -536,38 +560,66 @@ export function MonitoringPanel({
           >
             {editingQueryId === q.id ? (
               <div className="space-y-2">
-                <input
-                  className="w-full rounded-md border border-brand/15 px-3 py-2 text-sm"
-                  value={editQuery.name}
-                  onChange={(e) =>
-                    setEditQuery((f) => ({ ...f, name: e.target.value }))
-                  }
-                  aria-label="Edit query name"
-                />
-                <textarea
-                  className="w-full rounded-md border border-brand/15 px-3 py-2 text-sm"
-                  value={editQuery.keywords}
-                  onChange={(e) =>
-                    setEditQuery((f) => ({ ...f, keywords: e.target.value }))
-                  }
-                  aria-label="Edit keywords"
-                />
-                <textarea
-                  className="w-full rounded-md border border-brand/15 px-3 py-2 text-sm"
-                  value={editQuery.exclusions}
-                  onChange={(e) =>
-                    setEditQuery((f) => ({ ...f, exclusions: e.target.value }))
-                  }
-                  aria-label="Edit exclusions"
-                />
-                <input
-                  className="w-full rounded-md border border-brand/15 px-3 py-2 text-sm"
-                  value={editQuery.languages}
-                  onChange={(e) =>
-                    setEditQuery((f) => ({ ...f, languages: e.target.value }))
-                  }
-                  aria-label="Edit languages"
-                />
+                <label className="block text-sm">
+                  <span className="text-muted">Query name</span>
+                  <span className="block text-xs text-muted">
+                    A label for this search. It is not used for matching.
+                  </span>
+                  <input
+                    className="mt-1 w-full rounded-md border border-brand/15 px-3 py-2 text-sm"
+                    value={editQuery.name}
+                    onChange={(e) =>
+                      setEditQuery((f) => ({ ...f, name: e.target.value }))
+                    }
+                    aria-label="Edit query name"
+                  />
+                </label>
+                <label className="block text-sm">
+                  <span className="text-muted">Keywords</span>
+                  <span className="block text-xs text-muted">
+                    Phrases to search for, separated by commas. Articles must
+                    contain the full phrase. &quot;&amp;&quot; and &quot;and&quot;
+                    are treated the same.
+                  </span>
+                  <textarea
+                    className="mt-1 w-full rounded-md border border-brand/15 px-3 py-2 text-sm"
+                    value={editQuery.keywords}
+                    onChange={(e) =>
+                      setEditQuery((f) => ({ ...f, keywords: e.target.value }))
+                    }
+                    aria-label="Edit keywords"
+                  />
+                </label>
+                <label className="block text-sm">
+                  <span className="text-muted">Exclusions</span>
+                  <span className="block text-xs text-muted">
+                    Optional. Articles containing any of these words are
+                    ignored.
+                  </span>
+                  <textarea
+                    className="mt-1 w-full rounded-md border border-brand/15 px-3 py-2 text-sm"
+                    value={editQuery.exclusions}
+                    onChange={(e) =>
+                      setEditQuery((f) => ({ ...f, exclusions: e.target.value }))
+                    }
+                    aria-label="Edit exclusions"
+                  />
+                </label>
+                <label className="block text-sm">
+                  <span className="text-muted">Languages</span>
+                  <span className="block text-xs text-muted">
+                    Optional. A two-letter code such as en. Leave blank for all
+                    languages.
+                  </span>
+                  <input
+                    className="mt-1 w-full rounded-md border border-brand/15 px-3 py-2 text-sm"
+                    value={editQuery.languages}
+                    onChange={(e) =>
+                      setEditQuery((f) => ({ ...f, languages: e.target.value }))
+                    }
+                    aria-label="Edit languages"
+                  />
+                </label>
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
