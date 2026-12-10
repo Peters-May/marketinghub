@@ -10,6 +10,7 @@ import { NewsroomHeader } from "@/components/pr/NewsroomHeader";
 import { NewsroomFooter } from "@/components/newsroom/NewsroomFooter";
 import { ReleaseRegister } from "@/components/newsroom/ReleaseRegister";
 import { CopyButton } from "@/components/newsroom/CopyButton";
+import { NewsroomTracker } from "@/components/newsroom/NewsroomTracker";
 import { COMPANY_BOILERPLATE } from "@/lib/brand/factsheet";
 import { primaryImageUrl } from "@/lib/data/normalize";
 import {
@@ -94,6 +95,11 @@ export default async function NewsroomPage({
 
   return (
     <div className="min-h-screen bg-white text-[#0B2545]">
+      <NewsroomTracker
+        pageType="page_view"
+        path="/newsroom"
+        activeTopic={activeTopic?.topic}
+      />
       <NewsroomHeader
         settings={settings}
         active="news"
@@ -119,6 +125,8 @@ export default async function NewsroomPage({
             </p>
             <a
               href={`mailto:${MEDIA_DESK_EMAIL}`}
+              data-nr-track="press_office_click"
+              data-nr-label="Press office email (masthead)"
               className="mt-4 inline-block font-medium text-white underline underline-offset-4 hover:text-white/80"
             >
               {MEDIA_DESK_EMAIL}
@@ -126,6 +134,8 @@ export default async function NewsroomPage({
             <div className="mt-5">
               <Link
                 href="/media#gallery"
+                data-nr-track="asset_download"
+                data-nr-label="Open media library (masthead)"
                 className="inline-flex rounded-sm bg-white px-4 py-2 text-sm font-medium text-[#0B2545] hover:bg-[#E3E6E9] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
               >
                 Open the media library
@@ -272,18 +282,30 @@ export default async function NewsroomPage({
             </h2>
             <ul className="mt-4 space-y-3 text-sm">
               <li>
-                <Link href="/media#gallery" className="font-medium text-[#007DC5] underline-offset-4 hover:underline">
+                <Link
+                  href="/media#gallery"
+                  data-nr-track="asset_download"
+                  data-nr-label="Public gallery"
+                  className="font-medium text-[#007DC5] underline-offset-4 hover:underline"
+                >
                   Public gallery
                 </Link>
               </li>
               <li>
-                <Link href="/media" className="font-medium text-[#007DC5] underline-offset-4 hover:underline">
+                <Link
+                  href="/media"
+                  data-nr-track="asset_download"
+                  data-nr-label="Logos and presentations"
+                  className="font-medium text-[#007DC5] underline-offset-4 hover:underline"
+                >
                   Logos and presentations
                 </Link>
               </li>
               <li>
                 <a
                   href={BRAND_GUIDELINES_PDF}
+                  data-nr-track="asset_download"
+                  data-nr-label="Brand guidelines (PDF)"
                   className="font-medium text-[#007DC5] underline-offset-4 hover:underline"
                 >
                   Brand guidelines (PDF)
@@ -294,6 +316,8 @@ export default async function NewsroomPage({
                   text={COMPANY_BOILERPLATE}
                   label="Copy company boilerplate"
                   copiedLabel="Boilerplate copied"
+                  trackType="press_office_click"
+                  trackLabel="Copy company boilerplate"
                 />
               </li>
             </ul>
@@ -307,6 +331,8 @@ export default async function NewsroomPage({
               <p className="font-medium">Media desk</p>
               <a
                 href={`mailto:${MEDIA_DESK_EMAIL}`}
+                data-nr-track="press_office_click"
+                data-nr-label="Media desk email"
                 className="mt-1 block text-[#007DC5] underline underline-offset-4"
               >
                 {MEDIA_DESK_EMAIL}
@@ -337,13 +363,20 @@ export default async function NewsroomPage({
                   {c.email ? (
                     <a
                       href={`mailto:${c.email}`}
+                      data-nr-track="press_office_click"
+                      data-nr-label={`Spokesperson email: ${c.name}`}
                       className="mt-1 block break-words text-[#007DC5] underline underline-offset-4"
                     >
                       {c.email}
                     </a>
                   ) : null}
                   {c.phone ? (
-                    <a href={`tel:${c.phone}`} className="mt-1 block text-[#4D5C6A]">
+                    <a
+                      href={`tel:${c.phone}`}
+                      data-nr-track="press_office_click"
+                      data-nr-label={`Spokesperson phone: ${c.name}`}
+                      className="mt-1 block text-[#4D5C6A]"
+                    >
                       {c.phone}
                     </a>
                   ) : null}

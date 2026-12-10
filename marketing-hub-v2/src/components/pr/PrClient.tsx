@@ -27,6 +27,7 @@ import { ReleasesPanel } from "@/components/pr/ReleasesPanel";
 import { MonitoringPanel } from "@/components/pr/MonitoringPanel";
 import { CoverageClipsPanel } from "@/components/pr/CoverageClipsPanel";
 import { CoverageReportsPanel } from "@/components/pr/CoverageReportsPanel";
+import { NewsroomAnalyticsPanel } from "@/components/pr/NewsroomAnalyticsPanel";
 import { DEFAULT_MONITOR_SETTINGS } from "@/lib/pr/monitor-settings";
 import { isPressRelease } from "@/lib/pr/pipeline";
 import type { PrCoverageReport } from "@/lib/types";
@@ -961,7 +962,9 @@ export function PrClient({
       ) : null}
 
       {tab === "newsroom" ? (
-        <div className="grid gap-6 lg:grid-cols-2">
+        <div className="space-y-6">
+          <NewsroomAnalyticsPanel />
+          <div className="grid gap-6 lg:grid-cols-2">
           <div className="surface-card space-y-4 p-5">
             <div>
               <h2 className="font-display text-xl text-brand">
@@ -1113,6 +1116,7 @@ export function PrClient({
                 Published releases on the site: {publishedReleaseCount}
               </p>
             </div>
+          </div>
           </div>
         </div>
       ) : null}

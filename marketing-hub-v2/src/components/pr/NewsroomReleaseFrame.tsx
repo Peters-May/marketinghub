@@ -5,6 +5,7 @@ import { NewsroomHeader } from "@/components/pr/NewsroomHeader";
 import { NewsroomFooter } from "@/components/newsroom/NewsroomFooter";
 import { ReleaseRegister } from "@/components/newsroom/ReleaseRegister";
 import { CopyButton } from "@/components/newsroom/CopyButton";
+import { NewsroomTracker } from "@/components/newsroom/NewsroomTracker";
 import { RichTextView } from "@/components/ui/RichTextView";
 import { primaryImageUrl } from "@/lib/data/normalize";
 import { isRichTextEmpty } from "@/lib/plain-text";
@@ -76,6 +77,14 @@ export function NewsroomReleaseFrame({
 
   return (
     <div className="min-h-screen bg-white text-[#0B2545]">
+      {!preview ? (
+        <NewsroomTracker
+          pageType="release_view"
+          path={`/newsroom/${release.id}`}
+          releaseId={release.id}
+          releaseTitle={release.title || "Untitled press release"}
+        />
+      ) : null}
       {preview ? (
         <p className="bg-[#FFF4D6] px-6 py-2 text-center text-sm text-[#0B2545]">
           Preview. This page is not on the public newsroom.
@@ -188,7 +197,12 @@ export function NewsroomReleaseFrame({
             ) : (
               <>
                 <p>Peters &amp; May media desk</p>
-                <a href={`mailto:${MEDIA_DESK_EMAIL}`} className={`mt-1 block ${sideLink}`}>
+                <a
+                  href={`mailto:${MEDIA_DESK_EMAIL}`}
+                  data-nr-track="press_office_click"
+                  data-nr-label="Media desk email (release)"
+                  className={`mt-1 block ${sideLink}`}
+                >
                   {MEDIA_DESK_EMAIL}
                 </a>
               </>
@@ -200,20 +214,36 @@ export function NewsroomReleaseFrame({
               <ul className="space-y-2">
                 {image ? (
                   <li>
-                    <a href={image} download className={sideLink}>
+                    <a
+                      href={image}
+                      download
+                      data-nr-track="asset_download"
+                      data-nr-label="Release main image"
+                      className={sideLink}
+                    >
                       Main image
                     </a>
                   </li>
                 ) : null}
                 {document.attachments.map((file) => (
                   <li key={file.url}>
-                    <a href={file.url} className={sideLink}>
+                    <a
+                      href={file.url}
+                      data-nr-track="asset_download"
+                      data-nr-label={`Attachment: ${file.name}`}
+                      className={sideLink}
+                    >
                       {file.name}
                     </a>
                   </li>
                 ))}
                 <li>
-                  <Link href="/media#gallery" className={sideLink}>
+                  <Link
+                    href="/media#gallery"
+                    data-nr-track="asset_download"
+                    data-nr-label="Public gallery (release)"
+                    className={sideLink}
+                  >
                     Public gallery
                   </Link>
                 </li>
@@ -230,6 +260,8 @@ export function NewsroomReleaseFrame({
                 text={plain}
                 label="Copy release text"
                 copiedLabel="Release text copied"
+                trackType="press_office_click"
+                trackLabel="Copy release text"
                 className="mt-3"
               />
             </SidePanel>

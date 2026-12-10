@@ -10,11 +10,15 @@ export function CopyButton({
   label,
   copiedLabel = "Copied",
   className,
+  trackType,
+  trackLabel,
 }: {
   text: string;
   label: string;
   copiedLabel?: string;
   className?: string;
+  trackType?: "press_office_click" | "asset_download";
+  trackLabel?: string;
 }) {
   const [copied, setCopied] = useState(false);
 
@@ -32,6 +36,8 @@ export function CopyButton({
     <button
       type="button"
       onClick={() => void onCopy()}
+      data-nr-track={trackType}
+      data-nr-label={trackLabel}
       className={cn(
         "inline-flex items-center gap-2 text-sm font-medium text-[#007DC5] underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#007DC5]",
         className
