@@ -686,7 +686,19 @@ export type PrMonitorQuery = {
 /** Ingested mention awaiting promote-to-coverage or dismiss. */
 export type PrMonitorMentionStatus = "new" | "promoted" | "dismissed";
 
-export type PrMonitorMentionSource = "newsapi" | "import" | "manual";
+export type PrMonitorMentionSource =
+  | "newsapi"
+  | "gdelt"
+  | "reddit"
+  | "bluesky"
+  | "linkedin"
+  | "instagram"
+  | "facebook"
+  | "x"
+  | "youtube"
+  | "forum"
+  | "import"
+  | "manual";
 
 export type PrMonitorMention = {
   id: string;

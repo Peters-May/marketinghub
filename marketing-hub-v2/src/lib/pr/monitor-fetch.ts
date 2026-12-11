@@ -4,11 +4,12 @@ import {
   splitKeywordTerms,
 } from "@/lib/pr/mention-match";
 import { htmlToPlainText } from "@/lib/pr/mention-normalize";
+import type { PrMonitorMentionSource } from "@/lib/types";
 
 /**
- * Fetch news mentions for a monitoring query.
- * Uses NewsAPI when NEWS_API_KEY is set; otherwise returns an empty set
- * (staff can still log coverage manually).
+ * Fetch news, social, and web mentions for a monitoring query.
+ * Uses Google News RSS, GDELT global press, Reddit, and Bluesky by default,
+ * plus NewsAPI when NEWS_API_KEY is set.
  */
 
 export type MonitorFetchResult = {
@@ -19,6 +20,7 @@ export type MonitorFetchResult = {
   snippet: string;
   language: string;
   external_id: string;
+  source?: PrMonitorMentionSource;
 };
 
 const PAGE_SIZE = 100;
@@ -391,9 +393,14 @@ export async function fetchMentionsForQuery(input: {
           const description = (article.description || "").trim();
           const hay = `${title} ${description} ${article.content || ""}`;
           if (exclusions.some((ex) => hay.toLowerCase().includes(ex))) continue;
-          if (!containsStrictBrandPhrase(`${title} ${description}`, input.keywords)) {
+          if (!containsStrictBrandPhrase(hay, input.keywords)) {
             continue;
           }
+          const snippet =
+            description && containsStrictBrandPhrase(description, input.keywords)
+              ? description
+              : extractBrandExcerpt(article.content || "", input.keywords) ||
+                description;
           seenUrls.add(urlKey);
           seenTitles.add(titleKey);
           out.push({
@@ -401,7 +408,7 @@ export async function fetchMentionsForQuery(input: {
             url: link,
             outlet: article.source?.name?.trim() || "",
             published_at: article.publishedAt || null,
-            snippet: description,
+            snippet,
             language,
             external_id: newsApiExternalId(link),
           });
@@ -420,5 +427,273 @@ export async function fetchMentionsForQuery(input: {
     throw rssError;
   }
 
+  // Supplementary free channels: Reddit, Bluesky, and GDELT global press/web.
+  // Run in parallel as best-effort so a timeout on one never fails the run.
+  const suppLanguage = newsApiLanguageParam(input.languages ?? "") || "en";
+  const supplementary = await Promise.allSettled([
+    fetchRedditMentions(input.keywords, exclusions, suppLanguage),
+    fetchBlueskyMentions(input.keywords, exclusions, suppLanguage),
+    fetchGdeltMentions(input.keywords, exclusions, suppLanguage),
+  ]);
+
+  for (const res of supplementary) {
+    if (res.status !== "fulfilled") continue;
+    for (const item of res.value) {
+      const urlKey = item.url.toLowerCase();
+      const titleKey = item.title.toLowerCase();
+      if (seenUrls.has(urlKey) || seenTitles.has(titleKey)) continue;
+      seenUrls.add(urlKey);
+      seenTitles.add(titleKey);
+      out.push(item);
+    }
+  }
+
   return out;
+}
+
+async function fetchRedditMentions(
+  keywords: string,
+  exclusions: string[],
+  language: string
+): Promise<MonitorFetchResult[]> {
+  const q = newsApiKeywordQuery(keywords);
+  if (!q) return [];
+  const url = new URL("https://www.reddit.com/search.json");
+  url.searchParams.set("q", q);
+  url.searchParams.set("sort", "new");
+  url.searchParams.set("limit", "40");
+  url.searchParams.set("raw_json", "1");
+
+  const res = await fetch(url.toString(), {
+    headers: {
+      "User-Agent": "PetersAndMayMarketingHub/1.0 (PR monitoring)",
+      Accept: "application/json",
+    },
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!res.ok) return [];
+  const data = (await res.json()) as {
+    data?: {
+      children?: {
+        data?: {
+          id?: string;
+          title?: string;
+          selftext?: string;
+          permalink?: string;
+          subreddit_name_prefixed?: string;
+          created_utc?: number;
+        };
+      }[];
+    };
+  };
+
+  const results: MonitorFetchResult[] = [];
+  for (const child of data.data?.children ?? []) {
+    const post = child.data;
+    if (!post?.title || !post.permalink) continue;
+    const title = htmlToPlainText(post.title);
+    const snippet = htmlToPlainText(post.selftext ?? "").slice(0, 320);
+    const hay = `${title} ${snippet}`;
+    if (exclusions.some((ex) => hay.toLowerCase().includes(ex))) continue;
+    if (!containsStrictBrandPhrase(hay, keywords)) continue;
+
+    const link = `https://www.reddit.com${post.permalink}`;
+    const publishedAt =
+      typeof post.created_utc === "number"
+        ? new Date(post.created_utc * 1000).toISOString()
+        : null;
+
+    results.push({
+      title,
+      url: link,
+      outlet: post.subreddit_name_prefixed || "Reddit",
+      published_at: publishedAt,
+      snippet,
+      language,
+      source: "reddit",
+      external_id: `reddit:${post.id || createHash("sha256").update(link).digest("hex")}`,
+    });
+  }
+  return results;
+}
+
+async function fetchBlueskyMentions(
+  keywords: string,
+  exclusions: string[],
+  language: string
+): Promise<MonitorFetchResult[]> {
+  const phrases = splitTerms(keywords);
+  if (phrases.length === 0) return [];
+  const primary = phrases[0];
+  const url = new URL(
+    "https://public.api.bsky.app/xrpc/app.bsky.feed.searchPosts"
+  );
+  url.searchParams.set("q", `"${primary}"`);
+  url.searchParams.set("sort", "latest");
+  url.searchParams.set("limit", "40");
+
+  const res = await fetch(url.toString(), {
+    headers: { Accept: "application/json" },
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!res.ok) return [];
+  const data = (await res.json()) as {
+    posts?: {
+      uri?: string;
+      author?: { handle?: string; displayName?: string };
+      record?: { text?: string; createdAt?: string };
+    }[];
+  };
+
+  const results: MonitorFetchResult[] = [];
+  for (const post of data.posts ?? []) {
+    const text = htmlToPlainText(post.record?.text ?? "");
+    if (!text) continue;
+    if (exclusions.some((ex) => text.toLowerCase().includes(ex))) continue;
+    if (!containsStrictBrandPhrase(text, keywords)) continue;
+
+    const handle = post.author?.handle || "";
+    const rkey = post.uri?.split("/").pop() || "";
+    const link =
+      handle && rkey
+        ? `https://bsky.app/profile/${handle}/post/${rkey}`
+        : "";
+    if (!link) continue;
+
+    const title = text.length > 110 ? `${text.slice(0, 107).trimEnd()}…` : text;
+    const publishedAt = post.record?.createdAt
+      ? new Date(post.record.createdAt).toISOString()
+      : null;
+
+    results.push({
+      title,
+      url: link,
+      outlet: handle ? `@${handle}` : "Bluesky",
+      published_at: publishedAt,
+      snippet: text.length > 110 ? text.slice(0, 320) : "",
+      language,
+      source: "bluesky",
+      external_id: `bsky:${createHash("sha256").update(post.uri || link).digest("hex")}`,
+    });
+  }
+  return results;
+}
+
+async function fetchGdeltMentions(
+  keywords: string,
+  exclusions: string[],
+  language: string
+): Promise<MonitorFetchResult[]> {
+  const q = newsApiKeywordQuery(keywords);
+  if (!q) return [];
+  const url = new URL("https://api.gdeltproject.org/api/v2/doc/doc");
+  url.searchParams.set("query", `(${q})`);
+  url.searchParams.set("mode", "artlist");
+  url.searchParams.set("format", "json");
+  url.searchParams.set("maxrecords", "40");
+  url.searchParams.set("sort", "datedesc");
+
+  const res = await fetch(url.toString(), {
+    headers: { Accept: "application/json" },
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!res.ok) return [];
+  const data = (await res.json()) as {
+    articles?: {
+      url?: string;
+      title?: string;
+      domain?: string;
+      seendate?: string;
+      language?: string;
+    }[];
+  };
+
+  const results: MonitorFetchResult[] = [];
+  for (const article of (data.articles ?? []).slice(0, 25)) {
+    const title = htmlToPlainText(article.title ?? "");
+    const link = (article.url ?? "").trim();
+    if (!title || !link) continue;
+    if (exclusions.some((ex) => title.toLowerCase().includes(ex))) continue;
+
+    let snippet = "";
+    if (!containsStrictBrandPhrase(title, keywords)) {
+      // GDELT matched the exact quoted phrase in the article body; try to pull
+      // the surrounding sentence so the mention is visible in the inbox.
+      snippet =
+        (await fetchPageBrandExcerpt(link, keywords)) ||
+        `Matched "${splitTerms(keywords)[0] || "Peters & May"}" in article text.`;
+    }
+
+    let publishedAt: string | null = null;
+    if (article.seendate && /^\d{8}T\d{6}Z$/.test(article.seendate)) {
+      const s = article.seendate;
+      const iso = `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}T${s.slice(9, 11)}:${s.slice(11, 13)}:${s.slice(13, 15)}Z`;
+      const parsed = new Date(iso);
+      if (!Number.isNaN(parsed.getTime())) publishedAt = parsed.toISOString();
+    }
+
+    results.push({
+      title,
+      url: link,
+      outlet: article.domain || "Web",
+      published_at: publishedAt,
+      snippet,
+      language: article.language?.slice(0, 2).toLowerCase() || language,
+      source: "gdelt",
+      external_id: `gdelt:${createHash("sha256").update(link).digest("hex")}`,
+    });
+  }
+  return results;
+}
+
+function extractBrandExcerpt(raw: string, keywords: string): string {
+  const plain = htmlToPlainText(raw);
+  if (!plain) return "";
+  const phrases = splitTerms(keywords);
+  for (const phrase of phrases) {
+    const words = phrase
+      .replace(/\s+/g, " ")
+      .trim()
+      .split(/\s*&\s*|\s+and\s+/i)
+      .map((p) => p.trim())
+      .filter(Boolean);
+    if (words.length < 2) continue;
+    const body = words
+      .map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+      .join("\\s*(?:&|and)\\s*");
+    const match = new RegExp(`(?<![A-Za-z0-9])${body}(?![A-Za-z0-9])`, "i").exec(
+      plain
+    );
+    if (match && match.index !== undefined) {
+      const start = Math.max(0, match.index - 90);
+      const end = Math.min(plain.length, match.index + match[0].length + 140);
+      const prefix = start > 0 ? "…" : "";
+      const suffix = end < plain.length ? "…" : "";
+      return `${prefix}${plain.slice(start, end).trim()}${suffix}`;
+    }
+  }
+  return "";
+}
+
+async function fetchPageBrandExcerpt(
+  url: string,
+  keywords: string
+): Promise<string> {
+  try {
+    const res = await fetch(url, {
+      headers: {
+        "User-Agent": "PetersAndMayMarketingHub/1.0 (PR monitoring)",
+        Accept: "text/html",
+      },
+      signal: AbortSignal.timeout(3000),
+    });
+    if (!res.ok) return "";
+    const html = (await res.text()).slice(0, 120_000);
+    const cleaned = html
+      .replace(/<script[\s\S]*?<\/script>/gi, " ")
+      .replace(/<style[\s\S]*?<\/style>/gi, " ");
+    return extractBrandExcerpt(cleaned, keywords);
+  } catch {
+    return "";
+  }
 }

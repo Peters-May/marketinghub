@@ -38,7 +38,7 @@ export async function runMonitorQuery(
         language: m.language,
         country: "",
         favorite: false,
-        source: "newsapi" as const,
+        source: m.source ?? ("newsapi" as const),
         external_id: m.external_id,
       }))
     );

@@ -14,6 +14,15 @@ const SENTIMENTS = new Set<PrCoverageSentiment>([
 
 const SOURCES = new Set<PrMonitorMentionSource>([
   "newsapi",
+  "gdelt",
+  "reddit",
+  "bluesky",
+  "linkedin",
+  "instagram",
+  "facebook",
+  "x",
+  "youtube",
+  "forum",
   "import",
   "manual",
 ]);

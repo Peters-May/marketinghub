@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import type {
   PrCoverageSentiment,
   PrMonitorMention,
+  PrMonitorMentionSource,
   PrMonitorMentionStatus,
   PrMonitorQuery,
   PrMonitorSettings,
@@ -85,10 +86,23 @@ function statusClass(status: PrMonitorMentionStatus) {
   return "bg-brand/10 text-brand";
 }
 
+const SOURCE_OPTIONS: { value: PrMonitorMentionSource; label: string }[] = [
+  { value: "newsapi", label: "News" },
+  { value: "gdelt", label: "Global press" },
+  { value: "reddit", label: "Reddit" },
+  { value: "bluesky", label: "Bluesky" },
+  { value: "linkedin", label: "LinkedIn" },
+  { value: "instagram", label: "Instagram" },
+  { value: "facebook", label: "Facebook" },
+  { value: "x", label: "X / Twitter" },
+  { value: "youtube", label: "YouTube" },
+  { value: "forum", label: "Forum / Blog" },
+  { value: "import", label: "Import" },
+  { value: "manual", label: "Manual" },
+];
+
 function sourceLabel(source: PrMonitorMention["source"]) {
-  if (source === "manual") return "Manual";
-  if (source === "import") return "Import";
-  return "Feed";
+  return SOURCE_OPTIONS.find((o) => o.value === source)?.label ?? "News";
 }
 
 export function MonitoringPanel({
@@ -128,6 +142,7 @@ export function MonitoringPanel({
     published_at: "",
     snippet: "",
     sentiment: "" as PrCoverageSentiment,
+    source: "manual" as PrMonitorMentionSource,
     country: "",
     language: "",
     query_id: "",
@@ -145,6 +160,9 @@ export function MonitoringPanel({
   >("all");
   const [favoriteOnly, setFavoriteOnly] = useState(false);
   const [outletFilter, setOutletFilter] = useState("");
+  const [sourceFilter, setSourceFilter] = useState<
+    PrMonitorMentionSource | ""
+  >("");
   const [queryFilter, setQueryFilter] = useState("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
@@ -190,6 +208,7 @@ export function MonitoringPanel({
     let count = 0;
     if (sentimentFilter !== "all") count += 1;
     if (outletFilter) count += 1;
+    if (sourceFilter) count += 1;
     if (queryFilter) count += 1;
     if (dateFrom) count += 1;
     if (dateTo) count += 1;
@@ -198,6 +217,7 @@ export function MonitoringPanel({
   }, [
     sentimentFilter,
     outletFilter,
+    sourceFilter,
     queryFilter,
     dateFrom,
     dateTo,
@@ -215,6 +235,7 @@ export function MonitoringPanel({
         }
         if (favoriteOnly && !m.favorite) return false;
         if (outletFilter && m.outlet !== outletFilter) return false;
+        if (sourceFilter && m.source !== sourceFilter) return false;
         if (queryFilter && m.query_id !== queryFilter) return false;
         if (dateFrom || dateTo) {
           const day = mentionDateKey(m);
@@ -235,6 +256,7 @@ export function MonitoringPanel({
     sentimentFilter,
     favoriteOnly,
     outletFilter,
+    sourceFilter,
     queryFilter,
     dateFrom,
     dateTo,
@@ -280,6 +302,7 @@ export function MonitoringPanel({
   function clearFilters() {
     setSentimentFilter("all");
     setOutletFilter("");
+    setSourceFilter("");
     setQueryFilter("");
     setDateFrom("");
     setDateTo("");
@@ -610,6 +633,7 @@ export function MonitoringPanel({
         published_at: "",
         snippet: "",
         sentiment: "",
+        source: "manual",
         country: "",
         language: "",
         query_id: "",
@@ -822,6 +846,25 @@ export function MonitoringPanel({
                   </label>
                 ))}
                 <label className="block text-sm">
+                  <span className="text-xs text-muted">Channel</span>
+                  <select
+                    className="mt-1 w-full rounded-md border border-brand/15 px-3 py-1.5 text-sm"
+                    value={manualForm.source}
+                    onChange={(e) =>
+                      setManualForm((f) => ({
+                        ...f,
+                        source: e.target.value as PrMonitorMentionSource,
+                      }))
+                    }
+                  >
+                    {SOURCE_OPTIONS.map((o) => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="block text-sm">
                   <span className="text-xs text-muted">Sentiment</span>
                   <select
                     className="mt-1 w-full rounded-md border border-brand/15 px-3 py-1.5 text-sm"
@@ -953,7 +996,26 @@ export function MonitoringPanel({
             </div>
 
             {showMoreFilters ? (
-              <div className="grid gap-2 border-t border-brand/10 pt-3 sm:grid-cols-2 lg:grid-cols-6">
+              <div className="grid gap-2 border-t border-brand/10 pt-3 sm:grid-cols-2 lg:grid-cols-7">
+                <label className="text-xs">
+                  <span className="text-muted">Channel</span>
+                  <select
+                    className="mt-1 w-full rounded-md border border-brand/15 px-2 py-1.5 text-sm"
+                    value={sourceFilter}
+                    onChange={(e) =>
+                      setSourceFilter(
+                        e.target.value as PrMonitorMentionSource | ""
+                      )
+                    }
+                  >
+                    <option value="">All</option>
+                    {SOURCE_OPTIONS.map((o) => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
                 <label className="text-xs">
                   <span className="text-muted">Sentiment</span>
                   <select
@@ -1251,12 +1313,13 @@ export function MonitoringPanel({
         /* Queries & settings tab */
         <div className="space-y-6">
           <p className="rounded-lg border border-brand/10 bg-mist/40 px-3 py-2 text-xs text-muted">
-            Live monitoring fetches from Google News RSS by default
-            {newsApiConfigured ? " plus NewsAPI" : ""}. Click{" "}
-            <strong className="font-medium text-brand">Run now</strong> on any
-            query to check for new mentions, or use{" "}
+            Live monitoring automatically fetches from Google News RSS, GDELT
+            global press, Reddit, and Bluesky
+            {newsApiConfigured ? ", plus NewsAPI" : ""}. Closed social networks
+            (LinkedIn, Instagram, Facebook, X) can be logged with their channel
+            tag via{" "}
             <strong className="font-medium text-brand">Add mention</strong> in
-            the inbox to log clips manually.
+            the inbox.
           </p>
 
           {/* Existing queries */}

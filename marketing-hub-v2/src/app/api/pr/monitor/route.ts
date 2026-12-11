@@ -15,6 +15,7 @@ import {
   upsertPrMonitorMentions,
 } from "@/lib/data/repos";
 import {
+  normalizeMentionSource,
   normalizePublishedAt,
   normalizeSentiment,
 } from "@/lib/pr/mention-normalize";
@@ -266,7 +267,9 @@ export async function POST(request: NextRequest) {
         language: String(body.language ?? "").trim(),
         country: String(body.country ?? "").trim(),
         favorite: Boolean(body.favorite),
-        source: "manual",
+        source: body.source
+          ? normalizeMentionSource(body.source)
+          : "manual",
         external_id: externalId,
       },
     ]);
