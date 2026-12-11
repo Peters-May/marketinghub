@@ -142,7 +142,7 @@ export function parseGoogleNewsRss(
 
     const hay = `${title} ${description}`;
     if (exclusions.some((ex) => hay.toLowerCase().includes(ex))) continue;
-    if (!containsStrictBrandPhrase(`${title} ${description} ${outlet}`, input.keywords)) {
+    if (!containsStrictBrandPhrase(hay, input.keywords)) {
       continue;
     }
 
@@ -391,7 +391,9 @@ export async function fetchMentionsForQuery(input: {
           const description = (article.description || "").trim();
           const hay = `${title} ${description} ${article.content || ""}`;
           if (exclusions.some((ex) => hay.toLowerCase().includes(ex))) continue;
-          if (!containsStrictBrandPhrase(hay, input.keywords)) continue;
+          if (!containsStrictBrandPhrase(`${title} ${description}`, input.keywords)) {
+            continue;
+          }
           seenUrls.add(urlKey);
           seenTitles.add(titleKey);
           out.push({

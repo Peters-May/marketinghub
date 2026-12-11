@@ -108,9 +108,9 @@ export async function POST(request: NextRequest) {
     let removed = 0;
     for (const mention of mentions) {
       if (mention.source === "manual" || mention.status === "promoted") continue;
-      const keywords = keywordsByQuery.get(mention.query_id);
-      if (!keywords) continue;
-      const text = `${mention.title} ${mention.snippet} ${mention.outlet}`;
+      const keywords =
+        keywordsByQuery.get(mention.query_id) || "Peters & May, Peters and May";
+      const text = `${mention.title} ${mention.snippet}`;
       if (containsStrictBrandPhrase(text, keywords)) continue;
       await deletePrMonitorMention(mention.id);
       removed += 1;

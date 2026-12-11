@@ -9,7 +9,10 @@ import type {
   PrMonitorSettings,
 } from "@/lib/types";
 import { mentionsToCsv } from "@/lib/pr/mentions-csv";
-import { mentionMatchNote } from "@/lib/pr/mention-match";
+import {
+  containsStrictBrandPhrase,
+  mentionMatchNote,
+} from "@/lib/pr/mention-match";
 import {
   compareMentionsByDate,
   mentionDateKey,
@@ -146,8 +149,27 @@ export function MonitoringPanel({
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [keywordSearch, setKeywordSearch] = useState("");
+  const [brandOnly, setBrandOnly] = useState(true);
 
   const summary = useMemo(() => summarizeMentions(mentions), [mentions]);
+
+  const keywordsByQuery = useMemo(
+    () => new Map(queries.map((q) => [q.id, q.keywords])),
+    [queries]
+  );
+
+  const matchesBrand = (m: PrMonitorMention) => {
+    if (m.source === "manual" || m.status === "promoted") return true;
+    const kw =
+      keywordsByQuery.get(m.query_id) || "Peters & May, Peters and May";
+    return containsStrictBrandPhrase(`${m.title} ${m.snippet}`, kw);
+  };
+
+  const unmatchedCount = useMemo(
+    () => mentions.filter((m) => !matchesBrand(m)).length,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [mentions, keywordsByQuery]
+  );
 
   const statusCounts = useMemo(() => {
     const counts = { all: mentions.length, new: 0, promoted: 0, dismissed: 0 };
@@ -186,6 +208,7 @@ export function MonitoringPanel({
     const q = keywordSearch.trim().toLowerCase();
     return mentions
       .filter((m) => {
+        if (brandOnly && !matchesBrand(m)) return false;
         if (statusFilter !== "all" && m.status !== statusFilter) return false;
         if (sentimentFilter !== "all" && m.sentiment !== sentimentFilter) {
           return false;
@@ -217,6 +240,8 @@ export function MonitoringPanel({
     dateTo,
     keywordSearch,
     sortOrder,
+    brandOnly,
+    keywordsByQuery,
   ]);
 
   // Keep selection in sync with visible mentions
@@ -730,6 +755,34 @@ export function MonitoringPanel({
 
       {activeTab === "inbox" ? (
         <div className="space-y-4">
+          {unmatchedCount > 0 ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs text-amber-950">
+              <span>
+                {unmatchedCount} fetched{" "}
+                {unmatchedCount === 1 ? "mention does" : "mentions do"} not
+                contain &ldquo;Peters &amp; May&rdquo;
+                {brandOnly ? " and are hidden." : "."}
+              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setBrandOnly((v) => !v)}
+                  className="rounded-md border border-amber-300 bg-white px-2.5 py-1 text-xs font-medium text-amber-950 hover:bg-amber-50"
+                >
+                  {brandOnly ? "Show all" : "Hide non-P&M"}
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void purgeUnmatched()}
+                  className="rounded-md bg-brand px-2.5 py-1 text-xs font-medium text-white disabled:opacity-50"
+                >
+                  Remove permanently
+                </button>
+              </div>
+            </div>
+          ) : null}
+
           {/* Collapsible manual mention form */}
           {showAddMention ? (
             <div className="surface-card space-y-3 p-4">
