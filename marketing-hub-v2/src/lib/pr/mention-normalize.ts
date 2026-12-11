@@ -75,6 +75,64 @@ export function htmlToPlainText(raw: string): string {
   return decodeHtmlEntities(tagsRemoved).replace(/\s+/g, " ").trim();
 }
 
+/**
+ * Parse ISO, RFC 2822 (RSS), or YYYY-MM-DD date strings into a canonical ISO
+ * timestamp, returning null when missing or unparseable.
+ */
+export function normalizePublishedAt(value: unknown): string | null {
+  if (value == null) return null;
+  const raw = String(value).trim();
+  if (!raw) return null;
+  const candidate = /^\d{4}-\d{2}-\d{2}$/.test(raw)
+    ? `${raw}T00:00:00.000Z`
+    : raw;
+  const parsed = new Date(candidate);
+  const time = parsed.getTime();
+  if (!Number.isFinite(time)) return null;
+  return parsed.toISOString();
+}
+
+/**
+ * Safe numeric timestamp for sorting mentions (published_at with created_at
+ * fallback, or 0 if both are invalid). Never returns NaN.
+ */
+export function mentionTimestamp(
+  m: Pick<PrMonitorMention, "published_at" | "created_at">
+): number {
+  const pub = normalizePublishedAt(m.published_at);
+  if (pub) return new Date(pub).getTime();
+  const created = normalizePublishedAt(m.created_at);
+  if (created) return new Date(created).getTime();
+  return 0;
+}
+
+/** Normalized YYYY-MM-DD key for date-range filtering. */
+export function mentionDateKey(
+  m: Pick<PrMonitorMention, "published_at" | "created_at">
+): string {
+  const iso =
+    normalizePublishedAt(m.published_at) ?? normalizePublishedAt(m.created_at);
+  return iso ? iso.slice(0, 10) : "";
+}
+
+/** Deterministic date comparator for mentions. */
+export function compareMentionsByDate(
+  a: Pick<PrMonitorMention, "id" | "published_at" | "created_at">,
+  b: Pick<PrMonitorMention, "id" | "published_at" | "created_at">,
+  order: "newest" | "oldest" = "newest"
+): number {
+  const diff = mentionTimestamp(a) - mentionTimestamp(b);
+  if (diff !== 0) return order === "newest" ? -diff : diff;
+  const createdA = normalizePublishedAt(a.created_at) ?? "";
+  const createdB = normalizePublishedAt(b.created_at) ?? "";
+  if (createdA !== createdB) {
+    return order === "newest"
+      ? createdB.localeCompare(createdA)
+      : createdA.localeCompare(createdB);
+  }
+  return a.id.localeCompare(b.id);
+}
+
 /** Fill defaults so older store rows remain usable after schema extension. */
 export function normalizeMonitorMention(
   input: Partial<PrMonitorMention> &
@@ -87,7 +145,7 @@ export function normalizeMonitorMention(
     title: htmlToPlainText(String(input.title ?? "")),
     url: String(input.url ?? "").trim(),
     outlet: htmlToPlainText(String(input.outlet ?? "")),
-    published_at: input.published_at ?? null,
+    published_at: normalizePublishedAt(input.published_at),
     snippet: htmlToPlainText(String(input.snippet ?? "")),
     status:
       status === "promoted" || status === "dismissed" || status === "new"
@@ -99,7 +157,9 @@ export function normalizeMonitorMention(
     favorite: Boolean(input.favorite),
     source: normalizeMentionSource(input.source),
     external_id: String(input.external_id ?? "").trim(),
-    created_at: input.created_at || new Date().toISOString(),
-    updated_at: input.updated_at || new Date().toISOString(),
+    created_at:
+      normalizePublishedAt(input.created_at) ?? new Date().toISOString(),
+    updated_at:
+      normalizePublishedAt(input.updated_at) ?? new Date().toISOString(),
   };
 }

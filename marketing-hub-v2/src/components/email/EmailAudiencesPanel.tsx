@@ -1,9 +1,14 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Plus, RefreshCw } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { Plus, RefreshCw, Search } from "lucide-react";
 import type { AudienceListOption } from "@/lib/email/audience-list";
 import type { AudienceWithCount } from "@/components/email/EmailMarketingHub";
+import {
+  LIST_KIND_LABELS,
+  listKindBadgeClass,
+} from "@/components/contacts/ContactListsPanel";
 import { EmptyState } from "@/components/ui/PageHeader";
 import { RecordDrawer } from "@/components/ui/RecordDrawer";
 import { cn } from "@/lib/utils";
@@ -59,7 +64,74 @@ export function EmailAudiencesPanel({
   const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [audienceSearch, setAudienceSearch] = useState("");
   const [listQuery, setListQuery] = useState("");
+  const [previewCount, setPreviewCount] = useState<number | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+
+  const filteredAudiences = useMemo(() => {
+    const q = audienceSearch.trim().toLowerCase();
+    if (!q) return audiences;
+    return audiences.filter(
+      (a) =>
+        a.name.toLowerCase().includes(q) ||
+        (a.description ?? "").toLowerCase().includes(q)
+    );
+  }, [audiences, audienceSearch]);
+
+  const sortedFilteredLists = useMemo(() => {
+    const query = listQuery.trim().toLowerCase();
+    const selectedSet = new Set(form.list_ids);
+    return lists
+      .filter((l) => {
+        if (!query) return true;
+        return selectedSet.has(l.id) || l.name.toLowerCase().includes(query);
+      })
+      .sort((a, b) => {
+        const aSel = selectedSet.has(a.id) ? 0 : 1;
+        const bSel = selectedSet.has(b.id) ? 0 : 1;
+        if (aSel !== bSel) return aSel - bSel;
+        return a.name.localeCompare(b.name);
+      });
+  }, [lists, listQuery, form.list_ids]);
+
+  useEffect(() => {
+    if (!open) {
+      setPreviewCount(null);
+      return;
+    }
+    let cancelled = false;
+    setPreviewLoading(true);
+    const timer = window.setTimeout(() => {
+      void fetch("/api/email/audiences", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "preview",
+          list_ids: form.list_ids,
+          contact_ids: selected?.contact_ids ?? [],
+          exclude_unsubscribed: form.exclude_unsubscribed,
+        }),
+      })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (cancelled) return;
+          if (data && typeof data.count === "number") {
+            setPreviewCount(data.count);
+          }
+        })
+        .catch(() => {
+          /* ignore preview errors */
+        })
+        .finally(() => {
+          if (!cancelled) setPreviewLoading(false);
+        });
+    }, 220);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [open, form.list_ids, form.exclude_unsubscribed, selected?.contact_ids]);
 
   useEffect(() => {
     let cancelled = false;
@@ -235,41 +307,76 @@ export function EmailAudiencesPanel({
         </p>
       ) : null}
 
-      {audiences.length === 0 ? (
+      {audiences.length > 0 ? (
+        <div className="mb-3 relative max-w-xs">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+          <input
+            className="input w-full pl-9"
+            placeholder="Search audiences…"
+            value={audienceSearch}
+            onChange={(e) => setAudienceSearch(e.target.value)}
+          />
+        </div>
+      ) : null}
+
+      {filteredAudiences.length === 0 ? (
         <EmptyState
-          title="No audiences"
-          description="Link one or more marketing lists, optionally filter by country or tags."
+          title={audiences.length === 0 ? "No audiences" : "No matching audiences"}
+          description={
+            audiences.length === 0
+              ? "Link one or more marketing lists, optionally filter by country or tags."
+              : "Try a different search term."
+          }
         />
       ) : (
         <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-white">
-          {audiences.map((a) => (
-            <li key={a.id}>
-              <button
-                type="button"
-                className={cn(
-                  "flex w-full items-start justify-between gap-3 px-4 py-3 text-left hover:bg-slate-50",
-                  selected?.id === a.id && "bg-slate-50"
-                )}
-                onClick={() => {
-                  setSelected(a);
-                  setCreating(false);
-                  setForm(toForm(a));
-                  setOpen(true);
-                  setError("");
-                }}
-              >
-                <div>
-                  <div className="font-medium text-brand">{a.name}</div>
-                  <div className="mt-0.5 text-xs text-muted">
-                    {a.description || "No description"}
+          {filteredAudiences.map((a) => {
+            const listCount = a.list_ids?.length ?? 0;
+            const tagCount = a.filter?.tags?.length ?? 0;
+            return (
+              <li key={a.id}>
+                <button
+                  type="button"
+                  className={cn(
+                    "flex w-full items-start justify-between gap-3 px-4 py-3 text-left hover:bg-slate-50",
+                    selected?.id === a.id && "bg-slate-50"
+                  )}
+                  onClick={() => {
+                    setSelected(a);
+                    setCreating(false);
+                    setForm(toForm(a));
+                    setOpen(true);
+                    setError("");
+                  }}
+                >
+                  <div className="min-w-0">
+                    <div className="font-medium text-brand">{a.name}</div>
+                    <div className="mt-0.5 text-xs text-muted">
+                      {a.description || "No description"}
+                    </div>
+                    <div className="mt-1.5 flex flex-wrap gap-1.5 text-[11px] text-muted">
+                      <span className="rounded-full bg-mist px-2 py-0.5 text-brand">
+                        {listCount} list{listCount === 1 ? "" : "s"}
+                      </span>
+                      {a.filter?.country ? (
+                        <span className="rounded-full border border-border px-2 py-0.5">
+                          {a.filter.country}
+                        </span>
+                      ) : null}
+                      {tagCount > 0 ? (
+                        <span className="rounded-full border border-border px-2 py-0.5">
+                          {tagCount} tag{tagCount === 1 ? "" : "s"}
+                        </span>
+                      ) : null}
+                    </div>
                   </div>
-                </div>
-                <span className="shrink-0 rounded-full border border-border px-2 py-0.5 text-[11px] text-muted">
-                  {a.recipient_count ?? 0} ready
-                </span>
-              </button>
-            </li>
-          ))}
+                  <span className="shrink-0 rounded-full border border-border px-2.5 py-0.5 text-xs font-medium text-brand">
+                    {a.recipient_count ?? 0} ready
+                  </span>
+                </button>
+              </li>
+            );
+          })}
         </ul>
       )}
 
@@ -309,48 +416,66 @@ export function EmailAudiencesPanel({
           </label>
 
           <fieldset>
-            <legend className="text-sm text-muted">Lists</legend>
+            <div className="flex items-center justify-between gap-2">
+              <legend className="text-sm font-medium text-brand">
+                Lists ({form.list_ids.length} selected)
+              </legend>
+              <Link
+                href="/app/contacts?view=lists"
+                className="text-xs text-accent underline"
+              >
+                Manage lists in Contacts
+              </Link>
+            </div>
             <p className="mt-1 text-xs text-muted">
               Press and mixed lists can be used for pitches. Marketing sends still need an opt-in.
             </p>
-            <div className="mt-2 space-y-1">
+            <div className="mt-2 space-y-2">
               {lists.length === 0 ? (
                 <p className="text-xs text-muted">
-                  No lists yet. Create one under PR or Data.
+                  No lists yet. Create one in Contacts or PR.
                 </p>
               ) : (
                 <>
                   <input
                     className="input w-full"
                     value={listQuery}
-                    placeholder="Find a list"
+                    placeholder="Find a list…"
                     onChange={(event) => setListQuery(event.target.value)}
                   />
-                  {lists
-                    .filter((l) => {
-                      const query = listQuery.trim().toLowerCase();
-                      if (!query) return true;
-                      return (
-                        form.list_ids.includes(l.id) ||
-                        l.name.toLowerCase().includes(query)
-                      );
-                    })
-                    .map((l) => (
-                  <label
-                    key={l.id}
-                    className="flex items-center gap-2 text-sm"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={form.list_ids.includes(l.id)}
-                      onChange={() => toggleList(l.id)}
-                    />
-                    {l.name}
-                    <span className="text-xs text-muted">
-                      ({l.list_kind} · {l.contact_count})
-                    </span>
-                  </label>
+                  <div className="max-h-52 divide-y divide-brand/5 overflow-y-auto rounded-lg border border-border bg-white">
+                    {sortedFilteredLists.map((l) => (
+                      <label
+                        key={l.id}
+                        className="flex cursor-pointer items-center justify-between gap-2 px-3 py-2 text-sm hover:bg-slate-50"
+                      >
+                        <span className="flex min-w-0 items-center gap-2">
+                          <input
+                            type="checkbox"
+                            checked={form.list_ids.includes(l.id)}
+                            onChange={() => toggleList(l.id)}
+                          />
+                          <span className="truncate font-medium text-brand">
+                            {l.name}
+                          </span>
+                        </span>
+                        <span className="flex shrink-0 items-center gap-1.5">
+                          <span
+                            className={cn(
+                              "rounded-full border px-1.5 py-0.5 text-[10px] font-medium",
+                              listKindBadgeClass(l.list_kind)
+                            )}
+                          >
+                            {LIST_KIND_LABELS[l.list_kind as keyof typeof LIST_KIND_LABELS] ??
+                              l.list_kind}
+                          </span>
+                          <span className="text-xs text-muted">
+                            {l.contact_count}
+                          </span>
+                        </span>
+                      </label>
                     ))}
+                  </div>
                 </>
               )}
             </div>
@@ -387,12 +512,18 @@ export function EmailAudiencesPanel({
             Exclude suppressed / unsubscribed emails
           </label>
 
-          {!creating && selected ? (
-            <p className="text-xs text-muted">
-              Consented recipients ready to send:{" "}
-              <strong>{selected.recipient_count ?? 0}</strong>
-            </p>
-          ) : null}
+          <div className="rounded-lg border border-border bg-slate-50 px-3 py-2 text-xs text-muted">
+            {previewLoading ? (
+              "Calculating opted-in recipients…"
+            ) : (
+              <>
+                Estimated opted-in recipients from selected lists:{" "}
+                <strong className="text-brand">
+                  {previewCount ?? selected?.recipient_count ?? 0}
+                </strong>
+              </>
+            )}
+          </div>
 
           <div className="flex flex-wrap gap-2 border-t border-border pt-4">
             <button

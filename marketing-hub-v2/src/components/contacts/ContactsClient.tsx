@@ -5,7 +5,12 @@ import type { Contact, ContactKind, HubUser, MediaList } from "@/lib/types";
 import { PageHeader, EmptyState } from "@/components/ui/PageHeader";
 import { FilterBar, matchesSearch } from "@/components/ui/FilterBar";
 import { SegmentFilter } from "@/components/ui/SegmentFilter";
-import { ContactListsPanel } from "@/components/contacts/ContactListsPanel";
+import {
+  ContactListsPanel,
+  ListFormDrawer,
+  type CreateListInput,
+  type UpdateListPatch,
+} from "@/components/contacts/ContactListsPanel";
 import { isContactSegment } from "@/lib/contacts/segments";
 import { cn } from "@/lib/utils";
 import { useHubView } from "@/lib/hub-view";
@@ -94,6 +99,7 @@ export function ContactsClient({
   const [items, setItems] = useState(initial);
   const [users, setUsers] = useState<HubUser[]>([]);
   const [lists, setLists] = useState<MediaList[]>([]);
+  const [saveFilterListOpen, setSaveFilterListOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [directoryView, setDirectoryView] = useState<"directory" | "lists">(
     initialView
@@ -193,7 +199,7 @@ export function ContactsClient({
     });
   }, [items, search, kindFilter, tagFilter, listFilter, lists, userById]);
 
-  async function createList(input: { name: string; description: string }) {
+  async function createList(input: CreateListInput): Promise<MediaList | void> {
     setListBusy(true);
     try {
       const res = await fetch("/api/pr/media-lists", {
@@ -202,9 +208,9 @@ export function ContactsClient({
         body: JSON.stringify({
           name: input.name,
           description: input.description,
-          list_kind: "press",
+          list_kind: input.list_kind,
           source: "contacts",
-          contact_ids: [],
+          contact_ids: input.contact_ids,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -215,7 +221,32 @@ export function ContactsClient({
       const item = rowFromResponse<MediaList>(data);
       if (item && isContactSegment(item)) {
         setLists((prev) => upsertById(prev, item));
+        return item;
       }
+    } finally {
+      setListBusy(false);
+    }
+  }
+
+  async function updateList(listId: string, patch: UpdateListPatch) {
+    setListBusy(true);
+    try {
+      const res = await fetch("/api/pr/media-lists", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "update",
+          id: listId,
+          patch,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setFormError(apiErrorMessage(data, "Could not save list"));
+        return;
+      }
+      const item = rowFromResponse<MediaList>(data);
+      if (item) setLists((prev) => upsertById(prev, item));
     } finally {
       setListBusy(false);
     }
@@ -442,21 +473,54 @@ export function ContactsClient({
           canDelete={canDelete}
           busy={listBusy}
           onCreate={createList}
+          onUpdate={updateList}
           onToggle={toggleListMember}
           onDelete={deleteList}
         />
       ) : (
         <>
-      <SegmentFilter
-        label="Contact type"
-        value={kindFilter}
-        onChange={setKindFilter}
-        options={[
-          { id: "all", label: "All" },
-          { id: "person", label: "People" },
-          { id: "company", label: "Companies" },
-        ]}
-        size="md"
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <SegmentFilter
+          label="Contact type"
+          value={kindFilter}
+          onChange={setKindFilter}
+          options={[
+            { id: "all", label: "All" },
+            { id: "person", label: "People" },
+            { id: "company", label: "Companies" },
+          ]}
+          size="md"
+        />
+        {filtered.length > 0 &&
+        (search.trim() !== "" ||
+          kindFilter !== "all" ||
+          tagFilter !== "all" ||
+          listFilter !== "all") ? (
+          <button
+            type="button"
+            className="btn-secondary text-xs"
+            disabled={listBusy}
+            onClick={() => setSaveFilterListOpen(true)}
+          >
+            Save {filtered.length} filtered as list
+          </button>
+        ) : null}
+      </div>
+
+      <ListFormDrawer
+        open={saveFilterListOpen}
+        mode="create"
+        initialContactIds={filtered.map((c) => c.id)}
+        contacts={items}
+        busy={listBusy}
+        onClose={() => setSaveFilterListOpen(false)}
+        onSubmit={async (input) => {
+          const created = await createList(input);
+          if (created) {
+            setSaveFilterListOpen(false);
+            setDirectoryView("lists");
+          }
+        }}
       />
 
       <FilterBar

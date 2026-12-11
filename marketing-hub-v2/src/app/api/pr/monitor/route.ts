@@ -14,7 +14,10 @@ import {
   updatePrMonitorSettings,
   upsertPrMonitorMentions,
 } from "@/lib/data/repos";
-import { normalizeSentiment } from "@/lib/pr/mention-normalize";
+import {
+  normalizePublishedAt,
+  normalizeSentiment,
+} from "@/lib/pr/mention-normalize";
 import { containsStrictBrandPhrase } from "@/lib/pr/mention-match";
 import { runMonitorQuery } from "@/lib/pr/monitor-run";
 import type {
@@ -123,6 +126,59 @@ export async function POST(request: NextRequest) {
     return jsonOk({ item: updated });
   }
 
+  if (action === "bulk_dismiss") {
+    const ids: string[] = Array.isArray(body.ids)
+      ? body.ids.map((id: unknown) => String(id)).filter(Boolean)
+      : [];
+    if (ids.length === 0) return jsonError("No mentions selected", 400);
+    let updatedCount = 0;
+    for (const id of ids) {
+      const updated = await updatePrMonitorMention(id, {
+        status: "dismissed",
+      });
+      if (updated) updatedCount += 1;
+    }
+    return jsonOk({ updated: updatedCount });
+  }
+
+  if (action === "bulk_promote") {
+    const ids: string[] = Array.isArray(body.ids)
+      ? body.ids.map((id: unknown) => String(id)).filter(Boolean)
+      : [];
+    if (ids.length === 0) return jsonError("No mentions selected", 400);
+    const mentions = await listPrMonitorMentions();
+    const byId = new Map(mentions.map((m) => [m.id, m]));
+    let promotedCount = 0;
+    for (const id of ids) {
+      const mention = byId.get(id);
+      if (!mention || mention.status === "promoted") continue;
+      const sentiment = normalizeSentiment(mention.sentiment);
+      await createPrCoverage({
+        title: mention.title,
+        url: mention.url,
+        outlet: mention.outlet,
+        published_at: mention.published_at,
+        sentiment,
+        notes: mention.snippet,
+        channel: "",
+        screenshot_url: "",
+        audience: null,
+        estimated_views: null,
+        domain_authority: null,
+        pitch_id: null,
+        content_id: null,
+        event_id: null,
+        monitor_mention_id: mention.id,
+      });
+      await updatePrMonitorMention(mention.id, {
+        status: "promoted",
+        sentiment,
+      });
+      promotedCount += 1;
+    }
+    return jsonOk({ promoted: promotedCount });
+  }
+
   if (action === "update_mention") {
     const patch = (body.patch ?? {}) as Partial<{
       sentiment: PrCoverageSentiment;
@@ -203,7 +259,7 @@ export async function POST(request: NextRequest) {
         title,
         url,
         outlet: String(body.outlet ?? "").trim(),
-        published_at: body.published_at || null,
+        published_at: normalizePublishedAt(body.published_at),
         snippet: String(body.snippet ?? ""),
         status: "new",
         sentiment: normalizeSentiment(body.sentiment),

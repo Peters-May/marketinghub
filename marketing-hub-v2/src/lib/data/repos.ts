@@ -158,7 +158,10 @@ import {
 import type { AssistantMode } from "@/lib/ai/assistant-shared";
 import { normalizeNewsroomSettings } from "@/lib/pr/newsroom-settings";
 import { normalizeEmailSettings } from "@/lib/email/email-settings";
-import { normalizeMonitorMention } from "@/lib/pr/mention-normalize";
+import {
+  compareMentionsByDate,
+  normalizeMonitorMention,
+} from "@/lib/pr/mention-normalize";
 import { normalizeMonitorSettings } from "@/lib/pr/monitor-settings";
 
 export const EMPTY_EMAIL_CAMPAIGN_STATS: EmailCampaignStats = {
@@ -4178,11 +4181,7 @@ export async function listPrMonitorMentions() {
   const store = await readStore();
   return [...(store.pr_monitor_mentions ?? [])]
     .map((m) => normalizeMonitorMention(m))
-    .sort((a, b) => {
-      const da = a.published_at || a.created_at;
-      const db = b.published_at || b.created_at;
-      return new Date(db).getTime() - new Date(da).getTime();
-    });
+    .sort((a, b) => compareMentionsByDate(a, b, "newest"));
 }
 
 export async function upsertPrMonitorMentions(

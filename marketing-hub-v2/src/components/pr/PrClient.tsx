@@ -20,6 +20,11 @@ import { useHubView } from "@/lib/hub-view";
 import { cn } from "@/lib/utils";
 import { isPressContact } from "@/lib/pr/pitch-eml";
 import { isContactSegment } from "@/lib/contacts/segments";
+import {
+  ContactListsPanel,
+  type CreateListInput,
+  type UpdateListPatch,
+} from "@/components/contacts/ContactListsPanel";
 import { EmailsClient } from "@/components/pr/emails/EmailsClient";
 import { PitchesPanel } from "@/components/pr/PitchesPanel";
 import { isPitchTabCampaign } from "@/lib/email/category";
@@ -213,13 +218,6 @@ export function PrClient({
   const [csvText, setCsvText] = useState("");
   const [importListId, setImportListId] = useState("");
 
-  const [listForm, setListForm] = useState({
-    name: "",
-    description: "",
-  });
-  const [selectedListId, setSelectedListId] = useState<string | null>(null);
-  const [listMemberSearch, setListMemberSearch] = useState("");
-
   const refreshAll = useCallback(async () => {
     try {
       const responses = await Promise.all([
@@ -350,26 +348,6 @@ export function PrClient({
     [contacts]
   );
 
-  const selectedList = contactLists.find((l) => l.id === selectedListId) ?? null;
-
-  const listMembers = useMemo(() => {
-    if (!selectedList) return [];
-    const onList = new Set(selectedList.contact_ids);
-    const query = listMemberSearch.trim();
-    const pool = query
-      ? contacts.filter((contact) =>
-          matchesSearch(query, [
-            contact.name,
-            contact.email,
-            contact.organisation,
-            contact.outlet,
-            contact.role,
-          ])
-        )
-      : contacts.filter((contact) => onList.has(contact.id));
-    return pool.slice(0, 80);
-  }, [contacts, listMemberSearch, selectedList]);
-
   async function createPressContact() {
     setBusy(true);
     setMessage("");
@@ -432,23 +410,73 @@ export function PrClient({
     }
   }
 
-  async function createList() {
+  async function createList(input: CreateListInput): Promise<MediaList | void> {
     setBusy(true);
     try {
       const res = await fetch("/api/pr/media-lists", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          ...listForm,
-          list_kind: "press",
+          name: input.name,
+          description: input.description,
+          list_kind: input.list_kind,
+          contact_ids: input.contact_ids,
           source: "contacts",
         }),
       });
-      if (!res.ok) throw new Error("Could not create list");
-      setListForm({ name: "", description: "" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Could not create list");
       await refreshAll();
+      return data.item as MediaList | undefined;
     } catch (e) {
       setMessage(e instanceof Error ? e.message : "Could not create list");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function updateList(listId: string, patch: UpdateListPatch) {
+    setBusy(true);
+    try {
+      const res = await fetch("/api/pr/media-lists", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "update",
+          id: listId,
+          patch,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Could not update list");
+      if (data.item) {
+        const nextLists = listsRef.current.map((row) =>
+          row.id === listId ? (data.item as MediaList) : row
+        );
+        listsRef.current = nextLists;
+        setLists(nextLists);
+      } else {
+        await refreshAll();
+      }
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : "Could not update list");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function deleteList(listId: string) {
+    setBusy(true);
+    try {
+      const res = await fetch("/api/pr/media-lists", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "delete", id: listId }),
+      });
+      if (!res.ok) throw new Error("Could not delete list");
+      await refreshAll();
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : "Could not delete list");
     } finally {
       setBusy(false);
     }
@@ -708,157 +736,25 @@ export function PrClient({
       ) : null}
 
       {tab === "lists" ? (
-        <div className="grid gap-6 lg:grid-cols-2">
-          <div className="space-y-4">
-            <div className="surface-card space-y-3 p-4">
-              <h2 className="font-display text-lg text-brand">New media list</h2>
-              <p className="text-sm text-muted">
-                Members come from Contacts. Portal lists are not used here.
-                You can also manage these lists under Contacts.
-              </p>
-              <input
-                className="w-full rounded-md border border-brand/15 px-3 py-2 text-sm"
-                aria-label="List name"
-                placeholder="List name"
-                value={listForm.name}
-                onChange={(e) =>
-                  setListForm((f) => ({ ...f, name: e.target.value }))
-                }
-              />
-              <textarea
-                className="w-full rounded-md border border-brand/15 px-3 py-2 text-sm"
-                aria-label="List description"
-                placeholder="Description"
-                value={listForm.description}
-                onChange={(e) =>
-                  setListForm((f) => ({ ...f, description: e.target.value }))
-                }
-              />
-              <button
-                type="button"
-                disabled={busy || !listForm.name.trim()}
-                onClick={() => void createList()}
-                className="rounded-lg bg-brand px-3 py-2 text-sm text-white disabled:opacity-50"
-              >
-                Create list
-              </button>
-              <Link
-                href="/app/contacts?view=lists"
-                className="inline-block text-sm text-accent underline"
-              >
-                Open lists in Contacts
-              </Link>
-            </div>
-            <ul className="space-y-2">
-              {contactLists.map((l) => (
-                <li key={l.id}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedListId(l.id);
-                      setListMemberSearch("");
-                    }}
-                    className={cn(
-                      "w-full rounded-xl border px-4 py-3 text-left",
-                      selectedListId === l.id
-                        ? "border-accent bg-accent-soft"
-                        : "border-brand/10 bg-white hover:border-brand/25"
-                    )}
-                  >
-                    <div className="font-medium text-brand">{l.name}</div>
-                    <div className="text-xs text-muted">
-                      {l.contact_ids.length} contact
-                      {l.contact_ids.length === 1 ? "" : "s"}
-                    </div>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
-          <div className="surface-card p-4">
-            {selectedList ? (
-              <>
-                <h2 className="font-display text-lg text-brand">
-                  {selectedList.name}
-                </h2>
-                <p className="mb-3 text-sm text-muted">
-                  {selectedList.description ||
-                    "Search contacts to add them. An empty search shows who is already on the list."}
-                </p>
-                <input
-                  className="mb-3 w-full rounded-md border border-brand/15 px-3 py-2 text-sm"
-                  aria-label="Search contacts to add"
-                  placeholder="Search contacts to add…"
-                  value={listMemberSearch}
-                  onChange={(e) => setListMemberSearch(e.target.value)}
-                />
-                {listMembers.length === 0 ? (
-                  <p className="text-sm text-muted">
-                    {listMemberSearch.trim()
-                      ? "No contacts match that search."
-                      : "This list is empty. Search for a contact to add them."}
-                  </p>
-                ) : (
-                <ul className="max-h-[28rem] space-y-2 overflow-y-auto">
-                  {listMembers.map((c) => {
-                    const on = selectedList.contact_ids.includes(c.id);
-                    return (
-                      <li
-                        key={c.id}
-                        className="flex items-center justify-between gap-2 border-b border-brand/5 py-2 text-sm"
-                      >
-                        <span>
-                          {c.name}
-                          <span className="text-muted">
-                            {" "}
-                            — {c.organisation || c.outlet || c.email || "No email"}
-                          </span>
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void toggleListMember(selectedList.id, c.id)
-                          }
-                          className={cn(
-                            "rounded px-2 py-1 text-xs",
-                            on
-                              ? "bg-brand text-white"
-                              : "bg-mist text-brand"
-                          )}
-                        >
-                          {on ? "On list" : "Add"}
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-                )}
-                {canDelete ? (
-                  <button
-                    type="button"
-                    className="mt-4 text-sm text-muted underline"
-                    onClick={async () => {
-                      await fetch("/api/pr/media-lists", {
-                        method: "POST",
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({
-                          action: "delete",
-                          id: selectedList.id,
-                        }),
-                      });
-                      setSelectedListId(null);
-                      await refreshAll();
-                    }}
-                  >
-                    Delete list
-                  </button>
-                ) : null}
-              </>
-            ) : (
-              <p className="text-sm text-muted">Select a list to manage members.</p>
-            )}
-          </div>
-        </div>
+        <ContactListsPanel
+          contacts={contacts}
+          lists={contactLists}
+          canDelete={canDelete}
+          busy={busy}
+          defaultListKind="press"
+          headerNote={
+            <Link
+              href="/app/contacts?view=lists"
+              className="text-sm text-accent underline"
+            >
+              Open lists in Contacts
+            </Link>
+          }
+          onCreate={createList}
+          onUpdate={updateList}
+          onToggle={toggleListMember}
+          onDelete={deleteList}
+        />
       ) : null}
 
       {tab === "releases" ? (
