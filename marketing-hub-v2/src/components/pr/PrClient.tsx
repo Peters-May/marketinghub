@@ -57,7 +57,6 @@ type TabId =
   | "releases"
   | "pitches"
   | "coverage"
-  | "reports"
   | "monitor"
   | "newsroom";
 
@@ -67,7 +66,6 @@ const TABS: { id: TabId; label: string }[] = [
   { id: "releases", label: "Releases" },
   { id: "pitches", label: "Pitches" },
   { id: "coverage", label: "Coverage" },
-  { id: "reports", label: "Reports" },
   { id: "monitor", label: "Monitoring" },
   { id: "newsroom", label: "Newsroom" },
 ];
@@ -78,7 +76,6 @@ const TAB_PATH: Record<TabId, string> = {
   releases: "/app/pr/releases",
   pitches: "/app/pr/pitches",
   coverage: "/app/pr/coverage",
-  reports: "/app/pr/reports",
   monitor: "/app/pr/monitoring",
   newsroom: "/app/pr/newsroom",
 };
@@ -103,10 +100,9 @@ function sectionToTab(section?: PrSection | null): TabId {
     case "pitches":
       return "pitches";
     case "coverage":
-      return "coverage";
     case "reports":
     case "reporting":
-      return "reports";
+      return "coverage";
     case "monitor":
     case "monitoring":
       return "monitor";
@@ -540,7 +536,7 @@ export function PrClient({
     <div>
       <PageHeader
         title="PR"
-        description="Press contacts, media lists, releases, pitches, coverage, and monitoring."
+        description="Press contacts, media lists, releases, pitches, coverage books, and monitoring."
         actions={
           <Link
             href="/newsroom"
@@ -776,7 +772,7 @@ export function PrClient({
           )}
           onCreateCoverageReport={(releaseId) => {
             setReportPresetReleaseId(releaseId);
-            openTab("reports");
+            openTab("coverage");
           }}
           onRelease={(item) =>
             setContent((prev) => {
@@ -821,16 +817,6 @@ export function PrClient({
       ) : null}
 
       {tab === "coverage" ? (
-        <CoverageClipsPanel
-          coverage={coverage}
-          busy={busy}
-          onBusy={setBusy}
-          onMessage={setMessage}
-          onRefresh={refreshAll}
-        />
-      ) : null}
-
-      {tab === "reports" ? (
         <CoverageReportsPanel
           coverage={coverage}
           releases={releases}
@@ -844,17 +830,37 @@ export function PrClient({
       ) : null}
 
       {tab === "monitor" ? (
-        <MonitoringPanel
-          queries={queries}
-          mentions={mentions}
-          settings={monitorSettings}
-          newsApiConfigured={newsApiConfigured}
-          busy={busy}
-          onBusy={setBusy}
-          onMessage={setMessage}
-          onRefresh={refreshAll}
-          onPromoted={() => openTab("coverage")}
-        />
+        <div className="space-y-10">
+          <MonitoringPanel
+            queries={queries}
+            mentions={mentions}
+            settings={monitorSettings}
+            newsApiConfigured={newsApiConfigured}
+            busy={busy}
+            onBusy={setBusy}
+            onMessage={setMessage}
+            onRefresh={refreshAll}
+            onPromoted={() => undefined}
+          />
+          <section className="space-y-4">
+            <div>
+              <h2 className="font-display text-xl text-brand">
+                Logged coverage
+              </h2>
+              <p className="mt-1 text-sm text-muted">
+                Clips promoted from the inbox or logged manually. Use these when
+                building a coverage book under Coverage.
+              </p>
+            </div>
+            <CoverageClipsPanel
+              coverage={coverage}
+              busy={busy}
+              onBusy={setBusy}
+              onMessage={setMessage}
+              onRefresh={refreshAll}
+            />
+          </section>
+        </div>
       ) : null}
 
       {tab === "newsroom" ? (

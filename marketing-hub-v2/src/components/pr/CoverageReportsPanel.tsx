@@ -159,7 +159,7 @@ export function CoverageReportsPanel({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          title: title.trim() || "Untitled coverage report",
+          title: title.trim() || "Untitled coverage book",
           summary,
           coverage_ids: selectedClipIds,
         }),
@@ -170,9 +170,9 @@ export function CoverageReportsPanel({
       setTitle("");
       setSummary("");
       setSelectedClipIds([]);
-      onMessage("Coverage report created.");
+      onMessage("Coverage book created.");
     } catch (e) {
-      onMessage(e instanceof Error ? e.message : "Could not create report");
+      onMessage(e instanceof Error ? e.message : "Could not create coverage book");
     } finally {
       onBusy(false);
     }
@@ -194,7 +194,7 @@ export function CoverageReportsPanel({
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "Could not save report");
       rememberReport(data.item as PrCoverageReport);
-      onMessage("Report saved.");
+      onMessage("Coverage book saved.");
     } catch (e) {
       onMessage(e instanceof Error ? e.message : "Could not save report");
     } finally {
@@ -381,7 +381,7 @@ export function CoverageReportsPanel({
   }
 
   async function deleteReport(id: string) {
-    if (!confirm("Delete this coverage report?")) return;
+    if (!confirm("Delete this coverage book?")) return;
     onBusy(true);
     try {
       const res = await fetch("/api/pr/coverage-reports", {
@@ -627,17 +627,17 @@ export function CoverageReportsPanel({
             onClick={() => void createReport()}
             className="rounded-lg bg-brand px-3 py-2 text-sm text-white disabled:opacity-50"
           >
-            Create report
+            Create coverage book
           </button>
         </div>
 
         <div className="surface-card p-4">
-          <h3 className="font-display text-base text-brand">Reports</h3>
+          <h3 className="font-display text-base text-brand">Coverage books</h3>
           <ul className="mt-3 space-y-2">
             {reports.length === 0 ? (
               <EmptyState
                 title="No coverage books yet"
-                description="Create a report from logged coverage clips."
+                description="Create a book from logged coverage clips in Monitoring."
               />
             ) : (
               reports.map((report) => (
@@ -668,7 +668,7 @@ export function CoverageReportsPanel({
         {!selected ? (
           <EmptyState
             title="Select a coverage book"
-            description="Create a report or open one from the list."
+            description="Create a coverage book or open one from the list."
           />
         ) : (
           <>

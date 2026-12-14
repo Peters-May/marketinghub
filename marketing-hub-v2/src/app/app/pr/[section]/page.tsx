@@ -51,8 +51,8 @@ export default async function PrSectionPage({
   if (raw === "statistics") {
     redirect("/app/pr/releases");
   }
-  if (raw === "reporting") {
-    redirect("/app/pr/reports");
+  if (raw === "reports" || raw === "reporting") {
+    redirect("/app/pr/coverage");
   }
   const section = raw as PrSection;
   if (!SECTIONS.has(section)) notFound();

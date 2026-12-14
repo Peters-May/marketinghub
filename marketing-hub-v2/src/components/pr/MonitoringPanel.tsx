@@ -1313,13 +1313,15 @@ export function MonitoringPanel({
         /* Queries & settings tab */
         <div className="space-y-6">
           <p className="rounded-lg border border-brand/10 bg-mist/40 px-3 py-2 text-xs text-muted">
-            Live monitoring automatically fetches from Google News RSS, GDELT
-            global press, Reddit, and Bluesky
-            {newsApiConfigured ? ", plus NewsAPI" : ""}. Closed social networks
-            (LinkedIn, Instagram, Facebook, X) can be logged with their channel
-            tag via{" "}
-            <strong className="font-medium text-brand">Add mention</strong> in
-            the inbox.
+            Automatic pulls run against Google News RSS, GDELT global press,
+            Reddit, and Bluesky
+            {newsApiConfigured ? ", plus NewsAPI" : ""}. Use{" "}
+            <strong className="font-medium text-brand">Add mention</strong> for
+            closed networks (LinkedIn, Instagram, Facebook, X), or log clips
+            directly under{" "}
+            <strong className="font-medium text-brand">Logged coverage</strong>{" "}
+            below. Promote inbox items to keep a canonical clip list for
+            coverage books.
           </p>
 
           {/* Existing queries */}
