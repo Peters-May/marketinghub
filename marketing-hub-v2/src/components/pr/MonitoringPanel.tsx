@@ -74,13 +74,6 @@ function formatMentionDate(m: PrMonitorMention): {
   return { label: "Date unknown", isFallback: true };
 }
 
-function sentimentClass(sentiment: PrCoverageSentiment) {
-  if (sentiment === "positive") return "bg-emerald-50 text-emerald-800";
-  if (sentiment === "negative") return "bg-amber-50 text-amber-900";
-  if (sentiment === "neutral") return "bg-mist text-brand";
-  return "bg-white text-muted border border-brand/10";
-}
-
 function statusClass(status: PrMonitorMentionStatus) {
   if (status === "promoted") return "bg-emerald-50 text-emerald-800";
   if (status === "dismissed") return "bg-mist/70 text-muted";
