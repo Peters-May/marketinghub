@@ -826,6 +826,7 @@ export function PrClient({
           busy={busy}
           onBusy={setBusy}
           onMessage={setMessage}
+          onRefresh={refreshAll}
         />
       ) : null}
 

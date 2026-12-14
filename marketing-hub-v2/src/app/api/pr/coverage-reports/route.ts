@@ -4,6 +4,7 @@ import {
   addItemsToPrCoverageReport,
   createPrCoverageReport,
   deletePrCoverageReport,
+  enrichPrCoverageReportMetrics,
   listPrCoverageReports,
   refreshPrCoverageReportItem,
   removeItemFromPrCoverageReport,
@@ -110,7 +111,22 @@ export async function POST(request: NextRequest) {
     });
   }
 
-  const item = await createPrCoverageReport({
+  if (action === "enrich_metrics") {
+    try {
+      const result = await enrichPrCoverageReportMetrics(String(body.id ?? ""), {
+        onlyMissing: body.only_missing !== false,
+      });
+      if (!result) return jsonError("Not found", 404);
+      return jsonOk(result);
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : "Could not enrich coverage metrics";
+      const status = /not configured/i.test(message) ? 503 : 500;
+      return jsonError(message, status);
+    }
+  }
+
+  const created = await createPrCoverageReport({
     title: String(body.title ?? ""),
     summary: String(body.summary ?? ""),
     status: body.status === "published" ? "published" : "draft",
@@ -118,5 +134,38 @@ export async function POST(request: NextRequest) {
       ? body.coverage_ids.map((id: unknown) => String(id))
       : [],
   });
-  return jsonOk({ item }, { status: 201 });
+
+  if (body.ai_enrich === true && created.items.length > 0) {
+    try {
+      const enriched = await enrichPrCoverageReportMetrics(created.id, {
+        onlyMissing: true,
+      });
+      if (enriched) {
+        return jsonOk(
+          {
+            item: enriched.item,
+            enriched: enriched.enriched,
+            skipped: enriched.skipped,
+            errors: enriched.errors,
+          },
+          { status: 201 }
+        );
+      }
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : "Could not enrich coverage metrics";
+      // Book is already saved — return it with a soft enrich error.
+      return jsonOk(
+        {
+          item: created,
+          enriched: 0,
+          skipped: created.items.length,
+          errors: [message],
+        },
+        { status: 201 }
+      );
+    }
+  }
+
+  return jsonOk({ item: created }, { status: 201 });
 }

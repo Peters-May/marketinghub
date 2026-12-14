@@ -61,6 +61,7 @@ export function CoverageReportsPanel({
   busy,
   onBusy,
   onMessage,
+  onRefresh,
 }: {
   coverage: PrCoverage[];
   releases?: ContentItem[];
@@ -70,6 +71,7 @@ export function CoverageReportsPanel({
   busy: boolean;
   onBusy: (busy: boolean) => void;
   onMessage: (message: string) => void;
+  onRefresh?: () => Promise<void> | void;
 }) {
   const [reports, setReports] = useState(initialReports);
   const [selectedId, setSelectedId] = useState<string | null>(
@@ -84,6 +86,7 @@ export function CoverageReportsPanel({
   const [selectedReleaseIds, setSelectedReleaseIds] = useState<string[]>([]);
   const [periodFrom, setPeriodFrom] = useState("");
   const [periodTo, setPeriodTo] = useState("");
+  const [aiEnrichOnCreate, setAiEnrichOnCreate] = useState(true);
 
   function applyReleaseSelection(nextIds: string[]) {
     setSelectedReleaseIds(nextIds);
@@ -152,7 +155,26 @@ export function CoverageReportsPanel({
     }
   }
 
+  function enrichResultMessage(data: {
+    enriched?: number;
+    skipped?: number;
+    errors?: string[];
+  }): string {
+    const enriched = Number(data.enriched ?? 0);
+    const skipped = Number(data.skipped ?? 0);
+    const errors = Array.isArray(data.errors) ? data.errors : [];
+    const parts = [
+      `AI filled ${enriched} ${enriched === 1 ? "clip" : "clips"}`,
+      skipped > 0 ? `${skipped} skipped` : null,
+    ].filter(Boolean);
+    if (errors.length > 0) {
+      parts.push(`(${errors[0]}${errors.length > 1 ? ` +${errors.length - 1} more` : ""})`);
+    }
+    return parts.join(" · ");
+  }
+
   async function createReport() {
+    const shouldEnrich = aiEnrichOnCreate && selectedClipIds.length > 0;
     onBusy(true);
     try {
       const res = await fetch("/api/pr/coverage-reports", {
@@ -162,6 +184,7 @@ export function CoverageReportsPanel({
           title: title.trim() || "Untitled coverage book",
           summary,
           coverage_ids: selectedClipIds,
+          ai_enrich: shouldEnrich,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -170,9 +193,39 @@ export function CoverageReportsPanel({
       setTitle("");
       setSummary("");
       setSelectedClipIds([]);
-      onMessage("Coverage book created.");
+      if (shouldEnrich) {
+        await onRefresh?.();
+        onMessage(`Coverage book created. ${enrichResultMessage(data)}`);
+      } else {
+        onMessage("Coverage book created.");
+      }
     } catch (e) {
       onMessage(e instanceof Error ? e.message : "Could not create coverage book");
+    } finally {
+      onBusy(false);
+    }
+  }
+
+  async function enrichSelectedReport() {
+    if (!selected) return;
+    onBusy(true);
+    try {
+      const res = await fetch("/api/pr/coverage-reports", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "enrich_metrics",
+          id: selected.id,
+          only_missing: true,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Could not fill metrics");
+      rememberReport(data.item as PrCoverageReport);
+      await onRefresh?.();
+      onMessage(enrichResultMessage(data));
+    } catch (e) {
+      onMessage(e instanceof Error ? e.message : "Could not fill metrics");
     } finally {
       onBusy(false);
     }
@@ -621,13 +674,27 @@ export function CoverageReportsPanel({
               ))
             )}
           </div>
+          <label className="flex items-start gap-2 text-xs text-muted">
+            <input
+              type="checkbox"
+              className="mt-0.5"
+              checked={aiEnrichOnCreate}
+              onChange={(e) => setAiEnrichOnCreate(e.target.checked)}
+            />
+            <span>
+              Fill missing outlet, audience, views and domain authority with AI
+              when creating (empty fields only — verify before sharing).
+            </span>
+          </label>
           <button
             type="button"
             disabled={busy || !title.trim()}
             onClick={() => void createReport()}
             className="rounded-lg bg-brand px-3 py-2 text-sm text-white disabled:opacity-50"
           >
-            Create coverage book
+            {aiEnrichOnCreate && selectedClipIds.length > 0
+              ? "Create coverage book + AI stats"
+              : "Create coverage book"}
           </button>
         </div>
 
@@ -717,6 +784,15 @@ export function CoverageReportsPanel({
                     className="rounded-lg bg-brand px-3 py-2 text-sm text-white disabled:opacity-50"
                   >
                     Save
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy || selected.items.length === 0}
+                    onClick={() => void enrichSelectedReport()}
+                    className="rounded-lg border border-brand/20 px-3 py-2 text-sm text-brand hover:bg-mist disabled:opacity-50"
+                    title="Fill empty audience, views, domain authority and outlet from each clip URL"
+                  >
+                    AI fill missing stats
                   </button>
                   <button
                     type="button"

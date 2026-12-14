@@ -4076,6 +4076,53 @@ export async function updatePrCoverageReportItem(
   return updated;
 }
 
+/** AI-fill empty outlet / metric fields on a coverage book (and source clips). */
+export async function enrichPrCoverageReportMetrics(
+  id: string,
+  options?: { onlyMissing?: boolean }
+): Promise<{
+  item: PrCoverageReport;
+  enriched: number;
+  skipped: number;
+  errors: string[];
+} | null> {
+  const report = await getPrCoverageReport(id);
+  if (!report) return null;
+
+  const { buildCoverageReportEnrichmentPlan } = await import(
+    "@/lib/pr/coverage-ai-enrich"
+  );
+  const plan = await buildCoverageReportEnrichmentPlan({
+    title: report.title,
+    summary: report.summary,
+    items: report.items,
+    onlyMissing: options?.onlyMissing !== false,
+  });
+
+  for (const row of plan.patches) {
+    const sourceKeys = Object.keys(row.sourcePatch).filter(
+      (key) => row.sourcePatch[key as keyof typeof row.sourcePatch] !== undefined
+    );
+    if (sourceKeys.length > 0) {
+      await updatePrCoverage(row.coverage_id, row.sourcePatch);
+    }
+    await updatePrCoverageReportItem(id, row.coverage_id, row.patch);
+  }
+
+  if (plan.summary) {
+    await updatePrCoverageReport(id, { summary: plan.summary });
+  }
+
+  const item = await getPrCoverageReport(id);
+  if (!item) return null;
+  return {
+    item,
+    enriched: plan.enriched,
+    skipped: plan.skipped,
+    errors: plan.errors,
+  };
+}
+
 export async function setPrCoverageReportShare(
   id: string,
   enabled: boolean
