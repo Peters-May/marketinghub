@@ -14,6 +14,9 @@ const STOP_WORDS = new Set([
   "this",
 ]);
 
+/** ASCII &, fullwidth ＆, small ﹠, and HTML &amp; / &#38; / &#x26;. */
+const AMP_OR_AND = String.raw`(?:&amp;|&#(?:x0*26|0*38);|[&\uFF06\uFE60]|and)`;
+
 export type MentionMatchKind = "phrase" | "word" | "none";
 
 export type MentionMatch = {
@@ -30,12 +33,38 @@ export type HighlightPart = {
 export function splitKeywordTerms(raw: string): string[] {
   return raw
     .split(/[,;\n]+/)
-    .map((term) => term.trim())
+    .map((term) =>
+      term
+        .trim()
+        // Users often paste NewsAPI / Google style quoted phrases.
+        .replace(/^["'`“”‘’]+|["'`“”‘’]+$/g, "")
+        .trim()
+    )
     .filter(Boolean);
 }
 
+/**
+ * Normalize text for brand matching: decode entities, unify ampersands and
+ * unicode spaces, collapse whitespace, lowercase.
+ */
+export function foldBrandText(value: string): string {
+  return value
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex: string) =>
+      String.fromCodePoint(parseInt(hex, 16))
+    )
+    .replace(/&#(\d+);/g, (_, dec: string) =>
+      String.fromCodePoint(Number(dec))
+    )
+    .replace(/&amp;/gi, "&")
+    .replace(/[\uFF06\uFE60]/g, "&")
+    .replace(/[\u00A0\u2000-\u200B\u202F\u205F\u3000]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+}
+
 function phraseVariants(phrase: string): string[] {
-  const cleaned = phrase.replace(/\s+/g, " ").trim();
+  const cleaned = foldBrandText(phrase).replace(/\s+/g, " ").trim();
   const variants = new Set<string>([cleaned]);
   if (/&/.test(cleaned) || /\band\b/i.test(cleaned)) {
     variants.add(cleaned.replace(/\s*&\s*/g, " and ").replace(/\s+/g, " ").trim());
@@ -53,21 +82,20 @@ function phraseVariants(phrase: string): string[] {
   return [...variants].filter(Boolean);
 }
 
-function fold(value: string): string {
-  return value.replace(/&amp;/gi, "&").toLowerCase();
-}
-
 function containsVariant(text: string, variant: string): boolean {
-  const hay = fold(text);
-  const needle = fold(variant);
+  const hay = foldBrandText(text);
+  const needle = foldBrandText(variant);
   if (!needle) return false;
-  if (!/\s/.test(needle)) {
+  if (!/\s/.test(needle) && !needle.includes("&")) {
     return new RegExp(`\\b${escapeRegExp(needle)}\\b`, "i").test(hay);
   }
-  const re = new RegExp(
-    `(?<![a-z0-9])${escapeRegExp(needle)}(?![a-z0-9])`,
-    "gi"
-  );
+  // Allow & / and interchangeably even when the needle is a specific form.
+  const flexible = needle
+    .split(/\s*(?:&|and)\s*/i)
+    .map((part) => escapeRegExp(part.trim()))
+    .filter(Boolean)
+    .join(`\\s*${AMP_OR_AND}\\s*`);
+  const re = new RegExp(`(?<![a-z0-9])${flexible}(?![a-z0-9])`, "gi");
   const verbMay = !/&|\band\b/.test(needle) && needle.endsWith(" may");
   for (const found of hay.matchAll(re)) {
     if (verbMay) {
@@ -126,18 +154,19 @@ export function containsStrictBrandPhrase(
   text: string,
   keywords: string
 ): boolean {
+  const hay = foldBrandText(text);
   const phrases = splitKeywordTerms(keywords);
   return phrases.some((phrase) => {
-    const words = phrase
-      .replace(/\s+/g, " ")
-      .trim()
-      .split(/\s*&\s*|\s+and\s+/i)
+    const words = foldBrandText(phrase)
+      .split(/\s*(?:&|and)\s*/i)
       .map((part) => part.trim())
       .filter(Boolean);
     if (words.length < 2) return false;
-    const body = words.map((part) => escapeRegExp(part)).join("\\s*(?:&|and)\\s*");
-    const re = new RegExp(`(?<![A-Za-z0-9])${body}(?![A-Za-z0-9])`, "i");
-    return re.test(text);
+    const body = words
+      .map((part) => escapeRegExp(part))
+      .join(`\\s*${AMP_OR_AND}\\s*`);
+    const re = new RegExp(`(?<![a-z0-9])${body}(?![a-z0-9])`, "i");
+    return re.test(hay);
   });
 }
 
@@ -155,19 +184,36 @@ function needlesFor(match: MentionMatch): string[] {
   );
 }
 
+function highlightPatternForNeedle(needle: string): string {
+  const folded = foldBrandText(needle);
+  if (!folded) return "";
+  if (!/\s/.test(folded) && !folded.includes("&")) {
+    return `\\b${escapeRegExp(folded)}\\b`;
+  }
+  const parts = folded
+    .split(/\s*(?:&|and)\s*/i)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  if (parts.length >= 2) {
+    const body = parts
+      .map((part) => escapeRegExp(part))
+      .join(`\\s*${AMP_OR_AND}\\s*`);
+    return `(?<![A-Za-z0-9])${body}(?![A-Za-z0-9])`;
+  }
+  return `(?<![A-Za-z0-9])${escapeRegExp(folded)}(?![A-Za-z0-9])`;
+}
+
 export function highlightParts(text: string, keywords: string): HighlightPart[] {
   if (!text) return [];
   const needles = needlesFor(analyseMentionText(text, keywords));
   if (!needles.length) return [{ text, match: false }];
 
   const pattern = needles
-    .map((needle) => {
-      const escaped = escapeRegExp(needle);
-      return /\s/.test(needle)
-        ? `(?<![A-Za-z0-9])${escaped}(?![A-Za-z0-9])`
-        : `\\b${escaped}\\b`;
-    })
+    .map((needle) => highlightPatternForNeedle(needle))
+    .filter(Boolean)
     .join("|");
+  if (!pattern) return [{ text, match: false }];
+  // Match against original text with flexible &/and connectors (case-insensitive).
   const re = new RegExp(pattern, "gi");
   const parts: HighlightPart[] = [];
   let last = 0;

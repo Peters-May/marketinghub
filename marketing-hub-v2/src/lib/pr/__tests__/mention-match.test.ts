@@ -29,6 +29,36 @@ describe("analyseMentionText", () => {
     ).toBe(true);
   });
 
+  it("treats quoted keyword terms as the brand phrase", () => {
+    const quoted = '"Peters & May", "Peters and May"';
+    const title =
+      "Later Bookings, Larger Yachts and Shifting Routes: Peters & May on What 2027 Holds for Specialist Logistics";
+    expect(analyseMentionText(title, quoted).kind).toBe("phrase");
+    expect(containsStrictBrandPhrase(title, quoted)).toBe(true);
+    expect(mentionMatchNote(quoted, title, "")).toBeNull();
+  });
+
+  it("accepts HTML and unicode ampersands in titles", () => {
+    expect(
+      containsStrictBrandPhrase(
+        "Peters &amp; May reports increased group performance",
+        keywords
+      )
+    ).toBe(true);
+    expect(
+      containsStrictBrandPhrase(
+        "Peters \uFF06 May reports increased group performance",
+        keywords
+      )
+    ).toBe(true);
+    expect(
+      textContainsKeywordPhrase(
+        "Peters\u00a0&\u00a0May on specialist logistics",
+        keywords
+      )
+    ).toBe(true);
+  });
+
   it("keeps a NewsAPI hit that wrote the name without an ampersand", () => {
     expect(
       textContainsKeywordPhrase("Peters May moved the yacht from Genoa.", keywords)
