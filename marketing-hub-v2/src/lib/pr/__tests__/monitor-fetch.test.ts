@@ -107,6 +107,23 @@ describe("Google News RSS", () => {
       })
     ).toHaveLength(0);
   });
+
+  it("keeps title-less brand candidates for body enrichment (Prowly-style)", () => {
+    const xml = `<rss><channel><item>
+      <title>Waltzing off down under - Contender fleet loaded for Australia - Sail World</title>
+      <link>https://www.sail-world.com/news/300550/Waltzing-off-down-under</link>
+      <pubDate>Wed, 08 Oct 2026 09:56:00 GMT</pubDate>
+      <description>&lt;a href="https://x"&gt;Waltzing off down under&lt;/a&gt; &lt;font&gt;Sail World&lt;/font&gt;</description>
+      <source>Sail World</source>
+    </item></channel></rss>`;
+    const items = parseGoogleNewsRss(xml, {
+      keywords: "Peters & May, Peters and May",
+      exclusions: "",
+      language: "en",
+    });
+    expect(items).toHaveLength(1);
+    expect(items[0]?.title).toMatch(/Waltzing/);
+  });
 });
 
 describe("htmlToPlainText", () => {

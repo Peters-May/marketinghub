@@ -5,6 +5,7 @@ import {
   highlightParts,
   mentionMatchNote,
   textContainsKeywordPhrase,
+  urlSuggestsBrand,
 } from "@/lib/pr/mention-match";
 import { newsApiExternalId, newsApiKeywordQuery } from "@/lib/pr/monitor-fetch";
 
@@ -162,6 +163,21 @@ describe("mentionMatchNote", () => {
     expect(
       containsStrictBrandPhrase("Peters&May completes shipment", keywords)
     ).toBe(true);
+    expect(
+      containsStrictBrandPhrase("Interview with P&M on yacht shipping", keywords)
+    ).toBe(true);
+  });
+
+  it("treats peters-may URL slugs as brand evidence", () => {
+    expect(
+      urlSuggestsBrand(
+        "https://www.sail-world.com/news/peters-may-loads-contender-fleet",
+        keywords
+      )
+    ).toBe(true);
+    expect(
+      urlSuggestsBrand("https://www.example.com/unrelated-shipping", keywords)
+    ).toBe(false);
   });
 
   it("explains when nothing visible matched", () => {

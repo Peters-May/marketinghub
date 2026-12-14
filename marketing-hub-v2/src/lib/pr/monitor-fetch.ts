@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import {
   containsStrictBrandPhrase,
   splitKeywordTerms,
+  urlSuggestsBrand,
 } from "@/lib/pr/mention-match";
 import { htmlToPlainText } from "@/lib/pr/mention-normalize";
 import type { PrMonitorMentionSource } from "@/lib/types";
@@ -144,8 +145,14 @@ export function parseGoogleNewsRss(
 
     const hay = `${title} ${description}`;
     if (exclusions.some((ex) => hay.toLowerCase().includes(ex))) continue;
-    if (!containsStrictBrandPhrase(hay, input.keywords)) {
-      continue;
+    const visibleBrand = containsStrictBrandPhrase(hay, input.keywords);
+    const urlBrand = urlSuggestsBrand(link, input.keywords);
+    if (!visibleBrand && !urlBrand) {
+      const hasPeters = /\bpeters\b/i.test(hay);
+      const hasMay = /\bmay\b/i.test(hay);
+      // Drop person+verb false positives ("Lily Peters may…"). Keep titles
+      // with neither word so fetchGoogleNewsRss can confirm a body mention.
+      if (hasPeters && hasMay) continue;
     }
 
     const pubDateRaw = extractXmlTag(block, "pubDate");
@@ -172,6 +179,49 @@ export function parseGoogleNewsRss(
   return out;
 }
 
+const MAX_BODY_CHECKS = 20;
+
+async function enrichGoogleNewsBodyMatches(
+  items: MonitorFetchResult[],
+  keywords: string
+): Promise<MonitorFetchResult[]> {
+  const kept: MonitorFetchResult[] = [];
+  let bodyChecks = 0;
+
+  for (const item of items) {
+    const hay = `${item.title} ${item.snippet}`;
+    if (
+      containsStrictBrandPhrase(hay, keywords) ||
+      urlSuggestsBrand(item.url, keywords)
+    ) {
+      if (
+        !containsStrictBrandPhrase(hay, keywords) &&
+        urlSuggestsBrand(item.url, keywords) &&
+        !item.snippet
+      ) {
+        kept.push({
+          ...item,
+          snippet:
+            (await fetchPageBrandExcerpt(item.url, keywords)) ||
+            `Matched brand in article URL.`,
+        });
+      } else {
+        kept.push(item);
+      }
+      continue;
+    }
+
+    if (bodyChecks >= MAX_BODY_CHECKS) continue;
+    bodyChecks += 1;
+    const excerpt = await fetchPageBrandExcerpt(item.url, keywords);
+    if (excerpt) {
+      kept.push({ ...item, snippet: excerpt });
+    }
+  }
+
+  return kept;
+}
+
 async function fetchGoogleNewsRss(input: {
   keywords: string;
   exclusions: string;
@@ -190,11 +240,12 @@ async function fetchGoogleNewsRss(input: {
     throw new Error(`Google News RSS returned ${res.status}`);
   }
   const xml = await res.text();
-  return parseGoogleNewsRss(xml, {
+  const parsed = parseGoogleNewsRss(xml, {
     keywords: input.keywords,
     exclusions: input.exclusions,
     language: input.languages,
   });
+  return enrichGoogleNewsBodyMatches(parsed, input.keywords);
 }
 
 type NewsApiArticle = {

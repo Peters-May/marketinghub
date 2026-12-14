@@ -13,6 +13,7 @@ import { mentionsToCsv } from "@/lib/pr/mentions-csv";
 import {
   containsStrictBrandPhrase,
   mentionMatchNote,
+  urlSuggestsBrand,
 } from "@/lib/pr/mention-match";
 import {
   compareMentionsByDate,
@@ -180,7 +181,10 @@ export function MonitoringPanel({
     if (m.source === "manual" || m.status === "promoted") return true;
     const kw =
       keywordsByQuery.get(m.query_id) || "Peters & May, Peters and May";
-    return containsStrictBrandPhrase(`${m.title} ${m.snippet}`, kw);
+    return (
+      containsStrictBrandPhrase(`${m.title} ${m.snippet}`, kw) ||
+      urlSuggestsBrand(m.url, kw)
+    );
   };
 
   const unmatchedCount = useMemo(
@@ -640,7 +644,7 @@ export function MonitoringPanel({
       });
       setShowAddMention(false);
       await onRefresh();
-      onMessage("Mention added to the inbox.");
+      onMessage("Mention added.");
     } catch (e) {
       onMessage(e instanceof Error ? e.message : "Could not add mention");
     } finally {
@@ -687,7 +691,7 @@ export function MonitoringPanel({
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {[
           { label: "Total mentions", value: summary.total },
-          { label: "New in inbox", value: summary.newCount },
+          { label: "New mentions", value: summary.newCount },
           { label: "Promoted", value: summary.promotedCount },
           {
             label: "Positive / negative",
@@ -726,7 +730,7 @@ export function MonitoringPanel({
                 : "text-muted hover:text-brand"
             }`}
           >
-            Inbox
+            Mentions
             <span className="ml-1.5 rounded-full bg-brand/10 px-1.5 py-0.5 text-xs text-brand">
               {statusCounts.new}
             </span>
@@ -909,7 +913,7 @@ export function MonitoringPanel({
                   onClick={() => void addMention()}
                   className="rounded-lg bg-brand px-3 py-1.5 text-sm text-white disabled:opacity-50"
                 >
-                  Add to inbox
+                  Add mention
                 </button>
               </div>
             </div>
@@ -1156,7 +1160,7 @@ export function MonitoringPanel({
               description="Adjust filters, run your active queries, or add a mention manually."
             />
           ) : (
-            <ul className="space-y-2.5">
+            <ul className="space-y-3">
               {filtered.map((m) => {
                 const keywords =
                   queries.find((q) => q.id === m.query_id)?.keywords ?? "";
@@ -1167,30 +1171,74 @@ export function MonitoringPanel({
                 );
                 const dateInfo = formatMentionDate(m);
                 const isSelected = selectedIds.has(m.id);
+                const sentimentBar =
+                  m.sentiment === "positive"
+                    ? "bg-emerald-500"
+                    : m.sentiment === "negative"
+                      ? "bg-red-500"
+                      : m.sentiment === "neutral"
+                        ? "bg-slate-400"
+                        : "bg-brand/20";
 
                 return (
                   <li
                     key={m.id}
-                    className={`surface-card flex items-start gap-3 p-4 transition ${
+                    className={`surface-card relative overflow-hidden transition ${
                       isSelected ? "ring-1 ring-accent" : ""
                     }`}
                   >
-                    <input
-                      type="checkbox"
-                      checked={isSelected}
-                      onChange={() => toggleSelect(m.id)}
-                      aria-label={`Select ${m.title}`}
-                      className="mt-1 shrink-0"
+                    <div
+                      className={`absolute inset-y-0 left-0 w-1 ${sentimentBar}`}
+                      aria-hidden
                     />
+                    <div className="flex items-start gap-3 p-4 pl-5">
+                      <input
+                        type="checkbox"
+                        checked={isSelected}
+                        onChange={() => toggleSelect(m.id)}
+                        aria-label={`Select ${m.title}`}
+                        className="mt-1 shrink-0"
+                      />
 
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
+                      <div className="min-w-0 flex-1 space-y-2">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
+                          {m.outlet ? (
+                            <span className="font-medium text-brand">
+                              {m.outlet}
+                            </span>
+                          ) : (
+                            <span className="font-medium text-brand">
+                              {sourceLabel(m.source)}
+                            </span>
+                          )}
+                          <span aria-hidden>·</span>
+                          <span>{dateInfo.label}</span>
+                          {m.country ? (
+                            <>
+                              <span aria-hidden>·</span>
+                              <span>{m.country}</span>
+                            </>
+                          ) : null}
+                          <span aria-hidden>·</span>
+                          <span>{sourceLabel(m.source)}</span>
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[11px] font-medium capitalize ${statusClass(m.status)}`}
+                          >
+                            {m.status}
+                          </span>
+                          {m.favorite ? (
+                            <span className="text-[11px] font-medium text-accent">
+                              Favourite
+                            </span>
+                          ) : null}
+                        </div>
+
                         {m.url ? (
                           <a
                             href={m.url}
                             target="_blank"
                             rel="noreferrer"
-                            className="font-medium text-brand hover:text-accent hover:underline"
+                            className="block text-base font-medium text-accent hover:underline"
                           >
                             <HighlightedKeywords
                               text={m.title}
@@ -1198,109 +1246,81 @@ export function MonitoringPanel({
                             />
                           </a>
                         ) : (
-                          <div className="font-medium text-brand">
+                          <div className="text-base font-medium text-brand">
                             <HighlightedKeywords
                               text={m.title}
                               keywords={keywords}
                             />
                           </div>
                         )}
-                        <span
-                          className={`rounded-full px-2 py-0.5 text-[11px] font-medium capitalize ${statusClass(m.status)}`}
+
+                        {m.snippet ? (
+                          <p className="line-clamp-3 text-sm leading-relaxed text-muted">
+                            <HighlightedKeywords
+                              text={m.snippet}
+                              keywords={keywords}
+                            />
+                          </p>
+                        ) : null}
+
+                        {matchNote ? (
+                          <p className="text-xs text-brand/80">{matchNote}</p>
+                        ) : null}
+                      </div>
+
+                      <div className="flex shrink-0 flex-col items-end gap-2">
+                        <select
+                          className="rounded-md border border-brand/15 bg-white px-2 py-1 text-xs text-brand"
+                          aria-label="Mention sentiment"
+                          value={m.sentiment}
+                          onChange={(e) =>
+                            void patchMention(m.id, {
+                              sentiment: e.target.value as PrCoverageSentiment,
+                            })
+                          }
                         >
-                          {m.status}
-                        </span>
-                        {m.sentiment ? (
-                          <span
-                            className={`rounded-full px-2 py-0.5 text-[11px] font-medium capitalize ${sentimentClass(m.sentiment)}`}
-                          >
-                            {m.sentiment}
-                          </span>
-                        ) : null}
-                        {m.favorite ? (
-                          <span className="text-[11px] font-medium text-accent">
-                            Favourite
-                          </span>
-                        ) : null}
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted">
-                        {m.outlet ? (
-                          <span className="font-medium text-brand/80">
-                            {m.outlet}
-                          </span>
-                        ) : null}
-                        <span>{dateInfo.label}</span>
-                        {m.country ? <span>· {m.country}</span> : null}
-                        <span>· {sourceLabel(m.source)}</span>
-                      </div>
-
-                      {m.snippet ? (
-                        <p className="line-clamp-2 text-sm text-muted">
-                          <HighlightedKeywords
-                            text={m.snippet}
-                            keywords={keywords}
-                          />
-                        </p>
-                      ) : null}
-
-                      {matchNote ? (
-                        <p className="text-xs text-brand/80">{matchNote}</p>
-                      ) : null}
-                    </div>
-
-                    <div className="flex shrink-0 flex-col items-end gap-2">
-                      <select
-                        className="rounded-md border border-brand/15 bg-white px-2 py-1 text-xs text-brand"
-                        aria-label="Mention sentiment"
-                        value={m.sentiment}
-                        onChange={(e) =>
-                          void patchMention(m.id, {
-                            sentiment: e.target.value as PrCoverageSentiment,
-                          })
-                        }
-                      >
-                        {SENTIMENT_OPTIONS.map((o) => (
-                          <option key={o.value || "unset"} value={o.value}>
-                            {o.label}
-                          </option>
-                        ))}
-                      </select>
-                      <div className="flex flex-wrap justify-end gap-1.5">
-                        {m.status === "new" ? (
+                          {SENTIMENT_OPTIONS.map((o) => (
+                            <option key={o.value || "unset"} value={o.value}>
+                              {o.label}
+                            </option>
+                          ))}
+                        </select>
+                        <div className="flex flex-wrap justify-end gap-1.5">
+                          {m.status === "new" ? (
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() =>
+                                void promoteMention(m.id, m.sentiment)
+                              }
+                              className="rounded-md bg-brand px-2.5 py-1 text-xs text-white disabled:opacity-50"
+                            >
+                              Promote
+                            </button>
+                          ) : null}
+                          {m.status === "new" ? (
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => void dismissMention(m.id)}
+                              className="rounded-md bg-mist px-2.5 py-1 text-xs text-brand disabled:opacity-50"
+                            >
+                              Dismiss
+                            </button>
+                          ) : null}
                           <button
                             type="button"
                             disabled={busy}
                             onClick={() =>
-                              void promoteMention(m.id, m.sentiment)
+                              void patchMention(m.id, {
+                                favorite: !m.favorite,
+                              })
                             }
-                            className="rounded-md bg-brand px-2.5 py-1 text-xs text-white disabled:opacity-50"
+                            className="rounded-md border border-brand/15 bg-white px-2.5 py-1 text-xs text-brand hover:bg-mist/40 disabled:opacity-50"
                           >
-                            Promote
+                            {m.favorite ? "Unfavourite" : "Favourite"}
                           </button>
-                        ) : null}
-                        {m.status === "new" ? (
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => void dismissMention(m.id)}
-                            className="rounded-md bg-mist px-2.5 py-1 text-xs text-brand disabled:opacity-50"
-                          >
-                            Dismiss
-                          </button>
-                        ) : null}
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() =>
-                            void patchMention(m.id, {
-                              favorite: !m.favorite,
-                            })
-                          }
-                          className="rounded-md border border-brand/15 bg-white px-2.5 py-1 text-xs text-brand hover:bg-mist/40 disabled:opacity-50"
-                        >
-                          {m.favorite ? "Unfavourite" : "Favourite"}
-                        </button>
+                        </div>
                       </div>
                     </div>
                   </li>
@@ -1320,8 +1340,8 @@ export function MonitoringPanel({
             closed networks (LinkedIn, Instagram, Facebook, X), or log clips
             directly under{" "}
             <strong className="font-medium text-brand">Logged coverage</strong>{" "}
-            below. Promote inbox items to keep a canonical clip list for
-            coverage books.
+            below. Promote Mentions to keep a canonical clip list for coverage
+            books.
           </p>
 
           {/* Existing queries */}

@@ -144,17 +144,29 @@ export function textContainsKeywordPhrase(
   return analyseMentionText(text, keywords).kind === "phrase";
 }
 
+function keywordsLookLikePetersAndMay(keywords: string): boolean {
+  const folded = foldBrandText(keywords);
+  return (
+    /peters/.test(folded) &&
+    (/\bmay\b/.test(folded) || /p\s*&\s*m/.test(folded) || /p&m/.test(folded))
+  );
+}
+
 /**
  * Strict gate used when importing mentions from a feed. Only the full brand
  * phrase counts, with "&" and "and" interchangeable (for example
- * "Peters & May" or "Peters and May"). Loose forms such as "Peters May" and
- * "Peters ... may" as a verb are rejected.
+ * "Peters & May" or "Peters and May"). Also accepts the short form "P&M" when
+ * the query is a Peters & May brand search. Loose forms such as "Peters May"
+ * and "Peters ... may" as a verb are rejected.
  */
 export function containsStrictBrandPhrase(
   text: string,
   keywords: string
 ): boolean {
   const hay = foldBrandText(text);
+  if (keywordsLookLikePetersAndMay(keywords)) {
+    if (/(?<![a-z0-9])p\s*&\s*m(?![a-z0-9])/i.test(hay)) return true;
+  }
   const phrases = splitKeywordTerms(keywords);
   return phrases.some((phrase) => {
     const words = foldBrandText(phrase)
@@ -168,6 +180,29 @@ export function containsStrictBrandPhrase(
     const re = new RegExp(`(?<![a-z0-9])${body}(?![a-z0-9])`, "i");
     return re.test(hay);
   });
+}
+
+/**
+ * True when the article URL slug clearly points at the brand (common in
+ * trade press: /peters-may-..., /petersandmay-...).
+ */
+export function urlSuggestsBrand(url: string, keywords: string): boolean {
+  if (!url || !keywordsLookLikePetersAndMay(keywords)) return false;
+  try {
+    const path = new URL(url).pathname.toLowerCase();
+    return (
+      path.includes("peters-may") ||
+      path.includes("petersandmay") ||
+      path.includes("peters_and_may")
+    );
+  } catch {
+    const lowered = url.toLowerCase();
+    return (
+      lowered.includes("peters-may") ||
+      lowered.includes("petersandmay") ||
+      lowered.includes("peters_and_may")
+    );
+  }
 }
 
 function escapeRegExp(value: string): string {

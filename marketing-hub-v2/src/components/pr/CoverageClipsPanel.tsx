@@ -340,7 +340,7 @@ export function CoverageClipsPanel({
           {coverage.length === 0 ? (
             <EmptyState
               title="No coverage yet"
-              description="Log clippings manually or promote items from the inbox above."
+              description="Log clippings manually or promote items from Mentions above."
             />
           ) : (
             coverage.map((c) => (
