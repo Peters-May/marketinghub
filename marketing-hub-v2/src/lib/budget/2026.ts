@@ -6,10 +6,10 @@ import type {
   BudgetQuarter,
 } from "@/lib/types";
 import {
-  createP10BudgetPayments,
-  hasLegacyP6BudgetPayments,
-  stripLegacyP6BudgetPayments,
-} from "@/lib/budget/p10-2026";
+  createP11BudgetPayments,
+  hasLegacyFinanceBudgetPayments,
+  stripLegacyFinanceBudgetPayments,
+} from "@/lib/budget/p11-2026";
 
 export type BudgetAmount = number | null;
 
@@ -756,16 +756,16 @@ export function createDefaultBudgetPayments(
   return [
     ...createGoogleAdsPayments(lines, now),
     ...createPressServicePayments(lines, now),
-    ...createP10BudgetPayments(lines, now),
+    ...createP11BudgetPayments(lines, now),
   ];
 }
 
-/** Add seeded payments that are not already in the store. Replaces legacy P6 rows with P10. */
+/** Add seeded payments that are not already in the store. Replaces legacy P6/P10 rows with P11. */
 export function mergeDefaultBudgetPayments(
   payments: BudgetPayment[],
   lines: BudgetLine[]
 ): BudgetPayment[] {
-  const cleaned = stripLegacyP6BudgetPayments(payments);
+  const cleaned = stripLegacyFinanceBudgetPayments(payments);
   const seeded = createDefaultBudgetPayments(lines);
   const existingIds = new Set(cleaned.map((payment) => payment.id));
   const missing = seeded.filter((payment) => !existingIds.has(payment.id));
@@ -777,7 +777,7 @@ export function needsDefaultBudgetPaymentMigration(
   payments: BudgetPayment[] | undefined
 ): boolean {
   const list = payments ?? [];
-  if (hasLegacyP6BudgetPayments(list)) return true;
+  if (hasLegacyFinanceBudgetPayments(list)) return true;
   const ids = new Set(list.map((payment) => payment.id));
   return createDefaultBudgetPayments().some((payment) => !ids.has(payment.id));
 }

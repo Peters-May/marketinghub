@@ -34,6 +34,7 @@ import {
   costTotalsByCurrency,
   formatCostAmount,
 } from "@/lib/events/costs";
+import { budgetPaymentYear } from "@/lib/budget/payment-year";
 import { cn } from "@/lib/utils";
 
 function gbp(value: number | null | undefined) {
@@ -473,13 +474,9 @@ export function BudgetClient({
   }, [costEvents]);
 
   const yearPayments = useMemo(() => {
-    return payments.filter((payment) => {
-      const linkedYear = payment.event_id
-        ? eventYearById.get(payment.event_id)
-        : undefined;
-      if (linkedYear) return linkedYear === yearLabel;
-      return payment.paid_at?.startsWith(yearLabel) ?? false;
-    });
+    return payments.filter(
+      (payment) => budgetPaymentYear(payment, eventYearById) === yearLabel
+    );
   }, [payments, eventYearById, yearLabel]);
 
   const yearEventCostLines = useMemo(() => {

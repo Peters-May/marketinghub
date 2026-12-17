@@ -5,6 +5,7 @@ import { ExternalLink, Plus, Trash2 } from "lucide-react";
 import { removeById, rowFromResponse, upsertById } from "@/lib/data/list-patch";
 import type { BudgetPayment, BudgetPaymentStatus } from "@/lib/types";
 import { FilterBar, matchesSearch } from "@/components/ui/FilterBar";
+import { budgetPaymentYear } from "@/lib/budget/payment-year";
 import { cn } from "@/lib/utils";
 
 export type BudgetPaymentLineOption = {
@@ -41,13 +42,7 @@ function paymentYear(
   payment: BudgetPayment,
   eventYearById: Map<string, string>
 ): string | null {
-  if (payment.event_id) {
-    const linked = eventYearById.get(payment.event_id);
-    if (linked) return linked;
-  }
-  if (!payment.paid_at) return null;
-  const match = /^(\d{4})/.exec(payment.paid_at);
-  return match?.[1] ?? null;
+  return budgetPaymentYear(payment, eventYearById);
 }
 
 function parseAmountText(value: string): number | null {
