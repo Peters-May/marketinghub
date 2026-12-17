@@ -66,7 +66,7 @@ if (!tpl.includes('name="robots"')) {
   );
 }
 tpl = tpl.replace(
-  "<title>2027 Marketing Strategy v3</title>",
+  /<title>2027 Marketing Strategy v\d+<\/title>/,
   "<title>2027 Marketing Strategy (draft)</title>"
 );
 
