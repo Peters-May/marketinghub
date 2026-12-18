@@ -27,6 +27,9 @@ export type MonitorFetchResult = {
 const PAGE_SIZE = 100;
 /** Developer plans often reject page 2+; keep fetching until empty or plan limit. */
 const MAX_PAGES = 3;
+/** First-run lookback across all channels (days). Keeps the inbox recent. */
+const FIRST_RUN_LOOKBACK_DAYS = 7;
+const RUN_OVERLAP_MS = 48 * 60 * 60 * 1000;
 
 function splitTerms(raw: string): string[] {
   return splitKeywordTerms(raw);
@@ -66,9 +69,9 @@ export function newsApiLanguageParam(languages: string): string {
 }
 
 /**
- * NewsAPI `from` ISO date. Uses last_run_at minus a 48-hour overlap so delayed
- * articles are never skipped between runs (deduplication prevents duplicates),
- * or a 14-day lookback on the first run.
+ * Shared cutoff ISO for every monitoring channel. Uses last_run_at minus a
+ * 48-hour overlap so delayed articles are not skipped between runs, or a
+ * 7-day lookback on the first run (historic archives stay out of the inbox).
  */
 export function newsApiFromDate(
   lastRunAt: string | null | undefined,
@@ -77,23 +80,65 @@ export function newsApiFromDate(
   if (lastRunAt) {
     const parsed = new Date(lastRunAt);
     if (!Number.isNaN(parsed.getTime())) {
-      const overlap = new Date(parsed.getTime() - 48 * 60 * 60 * 1000);
+      const overlap = new Date(parsed.getTime() - RUN_OVERLAP_MS);
       return overlap.toISOString();
     }
   }
-  const lookback = new Date(now.getTime() - 14 * 24 * 60 * 60 * 1000);
+  const lookback = new Date(
+    now.getTime() - FIRST_RUN_LOOKBACK_DAYS * 24 * 60 * 60 * 1000
+  );
   return lookback.toISOString();
+}
+
+/** Millisecond cutoff matching {@link newsApiFromDate}. */
+export function monitorCutoffMs(
+  lastRunAt: string | null | undefined,
+  now = new Date()
+): number {
+  return new Date(newsApiFromDate(lastRunAt, now)).getTime();
+}
+
+/**
+ * Keep only mentions published on or after the lookback cutoff.
+ * Undated items are dropped so historic undated feed noise cannot flood the inbox.
+ */
+export function isWithinMonitorLookback(
+  publishedAt: string | null | undefined,
+  cutoffMs: number
+): boolean {
+  if (!publishedAt) return false;
+  const t = new Date(publishedAt).getTime();
+  return Number.isFinite(t) && t >= cutoffMs;
+}
+
+/** Google News `when:` clause capped at 7 days. */
+export function googleNewsWhenClause(
+  lastRunAt: string | null | undefined,
+  now = new Date()
+): string {
+  const cutoffMs = monitorCutoffMs(lastRunAt, now);
+  const days = Math.max(
+    1,
+    Math.ceil((now.getTime() - cutoffMs) / (24 * 60 * 60 * 1000))
+  );
+  if (days <= 1) return "when:1d";
+  return "when:7d";
 }
 
 export function googleNewsExternalId(link: string): string {
   return `gnews:${createHash("sha256").update(link).digest("hex")}`;
 }
 
-export function googleNewsRssUrl(keywords: string, languages = ""): string {
+export function googleNewsRssUrl(
+  keywords: string,
+  languages = "",
+  lastRunAt?: string | null
+): string {
   const q = newsApiKeywordQuery(keywords);
+  const when = googleNewsWhenClause(lastRunAt);
   const lang = newsApiLanguageParam(languages) || "en";
   const url = new URL("https://news.google.com/rss/search");
-  url.searchParams.set("q", q);
+  url.searchParams.set("q", `${q} ${when}`.trim());
   url.searchParams.set("hl", lang);
   url.searchParams.set("gl", "GB");
   url.searchParams.set("ceid", `GB:${lang}`);
@@ -226,8 +271,14 @@ async function fetchGoogleNewsRss(input: {
   keywords: string;
   exclusions: string;
   languages?: string;
+  last_run_at?: string | null;
+  cutoffMs: number;
 }): Promise<MonitorFetchResult[]> {
-  const url = googleNewsRssUrl(input.keywords, input.languages);
+  const url = googleNewsRssUrl(
+    input.keywords,
+    input.languages,
+    input.last_run_at
+  );
   const res = await fetch(url, {
     headers: {
       "User-Agent": "PetersAndMayMarketingHub/1.0 (+https://www.petersandmay.com)",
@@ -244,7 +295,7 @@ async function fetchGoogleNewsRss(input: {
     keywords: input.keywords,
     exclusions: input.exclusions,
     language: input.languages,
-  });
+  }).filter((item) => isWithinMonitorLookback(item.published_at, input.cutoffMs));
   return enrichGoogleNewsBodyMatches(parsed, input.keywords);
 }
 
@@ -388,6 +439,7 @@ export async function fetchMentionsForQuery(input: {
   if (!keywords.length) return [];
 
   const exclusions = splitTerms(input.exclusions).map((e) => e.toLowerCase());
+  const cutoffMs = monitorCutoffMs(input.last_run_at);
   const out: MonitorFetchResult[] = [];
   const seenUrls = new Set<string>();
   const seenTitles = new Set<string>();
@@ -399,6 +451,8 @@ export async function fetchMentionsForQuery(input: {
       keywords: input.keywords,
       exclusions: input.exclusions,
       languages: input.languages,
+      last_run_at: input.last_run_at,
+      cutoffMs,
     });
     for (const item of rssItems) {
       const urlKey = item.url.toLowerCase();
@@ -447,6 +501,8 @@ export async function fetchMentionsForQuery(input: {
           if (!containsStrictBrandPhrase(hay, input.keywords)) {
             continue;
           }
+          const publishedAt = article.publishedAt || null;
+          if (!isWithinMonitorLookback(publishedAt, cutoffMs)) continue;
           const snippet =
             description && containsStrictBrandPhrase(description, input.keywords)
               ? description
@@ -458,7 +514,7 @@ export async function fetchMentionsForQuery(input: {
             title,
             url: link,
             outlet: article.source?.name?.trim() || "",
-            published_at: article.publishedAt || null,
+            published_at: publishedAt,
             snippet,
             language,
             external_id: newsApiExternalId(link),
@@ -482,9 +538,15 @@ export async function fetchMentionsForQuery(input: {
   // Run in parallel as best-effort so a timeout on one never fails the run.
   const suppLanguage = newsApiLanguageParam(input.languages ?? "") || "en";
   const supplementary = await Promise.allSettled([
-    fetchRedditMentions(input.keywords, exclusions, suppLanguage),
-    fetchBlueskyMentions(input.keywords, exclusions, suppLanguage),
-    fetchGdeltMentions(input.keywords, exclusions, suppLanguage),
+    fetchRedditMentions(input.keywords, exclusions, suppLanguage, cutoffMs),
+    fetchBlueskyMentions(input.keywords, exclusions, suppLanguage, cutoffMs),
+    fetchGdeltMentions(
+      input.keywords,
+      exclusions,
+      suppLanguage,
+      cutoffMs,
+      input.last_run_at
+    ),
   ]);
 
   for (const res of supplementary) {
@@ -493,19 +555,23 @@ export async function fetchMentionsForQuery(input: {
       const urlKey = item.url.toLowerCase();
       const titleKey = item.title.toLowerCase();
       if (seenUrls.has(urlKey) || seenTitles.has(titleKey)) continue;
+      if (!isWithinMonitorLookback(item.published_at, cutoffMs)) continue;
       seenUrls.add(urlKey);
       seenTitles.add(titleKey);
       out.push(item);
     }
   }
 
-  return out;
+  return out.filter((item) =>
+    isWithinMonitorLookback(item.published_at, cutoffMs)
+  );
 }
 
 async function fetchRedditMentions(
   keywords: string,
   exclusions: string[],
-  language: string
+  language: string,
+  cutoffMs: number
 ): Promise<MonitorFetchResult[]> {
   const q = newsApiKeywordQuery(keywords);
   if (!q) return [];
@@ -553,6 +619,7 @@ async function fetchRedditMentions(
       typeof post.created_utc === "number"
         ? new Date(post.created_utc * 1000).toISOString()
         : null;
+    if (!isWithinMonitorLookback(publishedAt, cutoffMs)) continue;
 
     results.push({
       title,
@@ -571,7 +638,8 @@ async function fetchRedditMentions(
 async function fetchBlueskyMentions(
   keywords: string,
   exclusions: string[],
-  language: string
+  language: string,
+  cutoffMs: number
 ): Promise<MonitorFetchResult[]> {
   const phrases = splitTerms(keywords);
   if (phrases.length === 0) return [];
@@ -615,6 +683,7 @@ async function fetchBlueskyMentions(
     const publishedAt = post.record?.createdAt
       ? new Date(post.record.createdAt).toISOString()
       : null;
+    if (!isWithinMonitorLookback(publishedAt, cutoffMs)) continue;
 
     results.push({
       title,
@@ -633,7 +702,9 @@ async function fetchBlueskyMentions(
 async function fetchGdeltMentions(
   keywords: string,
   exclusions: string[],
-  language: string
+  language: string,
+  cutoffMs: number,
+  lastRunAt?: string | null
 ): Promise<MonitorFetchResult[]> {
   const q = newsApiKeywordQuery(keywords);
   if (!q) return [];
@@ -643,6 +714,14 @@ async function fetchGdeltMentions(
   url.searchParams.set("format", "json");
   url.searchParams.set("maxrecords", "40");
   url.searchParams.set("sort", "datedesc");
+  // GDELT STARTDATETIME is YYYYMMDDHHMMSS — restrict to the shared lookback window.
+  const start = newsApiFromDate(lastRunAt)
+    .replace(/\.\d{3}Z$/, "Z")
+    .replace(/[-:TZ]/g, "")
+    .slice(0, 14);
+  if (/^\d{14}$/.test(start)) {
+    url.searchParams.set("STARTDATETIME", start);
+  }
 
   const res = await fetch(url.toString(), {
     headers: { Accept: "application/json" },
@@ -682,6 +761,7 @@ async function fetchGdeltMentions(
       const parsed = new Date(iso);
       if (!Number.isNaN(parsed.getTime())) publishedAt = parsed.toISOString();
     }
+    if (!isWithinMonitorLookback(publishedAt, cutoffMs)) continue;
 
     results.push({
       title,

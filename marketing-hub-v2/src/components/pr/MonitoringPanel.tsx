@@ -186,6 +186,18 @@ export function MonitoringPanel({
     [mentions, keywordsByQuery]
   );
 
+  const historicCount = useMemo(() => {
+    // Mirror the shared 7-day first-run lookback used by monitor-fetch.
+    const cutoffMs = Date.now() - 7 * 24 * 60 * 60 * 1000;
+    return mentions.filter((m) => {
+      if (m.source === "manual" || m.status === "promoted") return false;
+      if (m.status !== "new") return false;
+      if (!m.published_at) return true;
+      const t = new Date(m.published_at).getTime();
+      return !Number.isFinite(t) || t < cutoffMs;
+    }).length;
+  }, [mentions]);
+
   const statusCounts = useMemo(() => {
     const counts = { all: mentions.length, new: 0, promoted: 0, dismissed: 0 };
     for (const m of mentions) {
@@ -588,6 +600,35 @@ export function MonitoringPanel({
     }
   }
 
+  async function purgeOldMentions() {
+    if (
+      !confirm(
+        "Remove fetched new mentions older than 7 days? Promoted and manually logged clips are kept."
+      )
+    ) {
+      return;
+    }
+    onBusy(true);
+    onMessage("");
+    try {
+      const res = await fetch("/api/pr/monitor", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "purge_old_mentions" }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Could not clean up mentions");
+      await onRefresh();
+      onMessage(
+        `Removed ${data.removed} historic ${data.removed === 1 ? "mention" : "mentions"} older than 7 days.`
+      );
+    } catch (e) {
+      onMessage(e instanceof Error ? e.message : "Could not clean up mentions");
+    } finally {
+      onBusy(false);
+    }
+  }
+
   async function patchMention(
     id: string,
     patch: Partial<{
@@ -801,6 +842,24 @@ export function MonitoringPanel({
                   Remove permanently
                 </button>
               </div>
+            </div>
+          ) : null}
+
+          {historicCount > 0 ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-brand/15 bg-mist/50 px-3 py-2 text-xs text-brand">
+              <span>
+                {historicCount} fetched{" "}
+                {historicCount === 1 ? "mention is" : "mentions are"} older than
+                7 days. Monitoring now only pulls the last week.
+              </span>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void purgeOldMentions()}
+                className="rounded-md bg-brand px-2.5 py-1 text-xs font-medium text-white disabled:opacity-50"
+              >
+                Remove historic
+              </button>
             </div>
           ) : null}
 
@@ -1610,22 +1669,33 @@ export function MonitoringPanel({
                 </button>
               </div>
 
-              <div className="surface-card space-y-2 p-4">
+              <div className="surface-card space-y-3 p-4">
                 <h2 className="font-display text-base text-brand">
                   Inbox cleanup
                 </h2>
                 <p className="text-xs text-muted">
                   Remove fetched mentions that do not contain the full brand
-                  name. Promoted and manually logged clips are kept.
+                  name, or clear new mentions older than 7 days. Promoted and
+                  manually logged clips are kept.
                 </p>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void purgeUnmatched()}
-                  className="rounded-lg border border-brand/15 px-3 py-1.5 text-sm text-brand hover:bg-mist/40 disabled:opacity-50"
-                >
-                  Remove mentions without the brand name
-                </button>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void purgeUnmatched()}
+                    className="rounded-lg border border-brand/15 px-3 py-1.5 text-sm text-brand hover:bg-mist/40 disabled:opacity-50"
+                  >
+                    Remove mentions without the brand name
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void purgeOldMentions()}
+                    className="rounded-lg border border-brand/15 px-3 py-1.5 text-sm text-brand hover:bg-mist/40 disabled:opacity-50"
+                  >
+                    Remove historic (older than 7 days)
+                  </button>
+                </div>
               </div>
             </div>
           </div>

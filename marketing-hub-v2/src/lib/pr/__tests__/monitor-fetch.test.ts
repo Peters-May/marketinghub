@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   googleNewsRssUrl,
+  googleNewsWhenClause,
+  isWithinMonitorLookback,
   newsApiErrorMessage,
   newsApiFromDate,
   newsApiLanguageParam,
@@ -27,17 +29,37 @@ describe("newsApiFromDate", () => {
     );
   });
 
-  it("falls back to a 14-day lookback", () => {
+  it("falls back to a 7-day lookback", () => {
     const now = new Date("2026-11-15T10:00:00.000Z");
-    expect(newsApiFromDate(null, now)).toBe("2026-11-01T10:00:00.000Z");
+    expect(newsApiFromDate(null, now)).toBe("2026-11-08T10:00:00.000Z");
+  });
+});
+
+describe("monitor lookback helpers", () => {
+  it("keeps recent dates and drops historic or undated items", () => {
+    const cutoff = new Date("2026-12-11T00:00:00.000Z").getTime();
+    expect(isWithinMonitorLookback("2026-12-15T12:00:00.000Z", cutoff)).toBe(
+      true
+    );
+    expect(isWithinMonitorLookback("2026-11-01T12:00:00.000Z", cutoff)).toBe(
+      false
+    );
+    expect(isWithinMonitorLookback(null, cutoff)).toBe(false);
+  });
+
+  it("uses when:7d for Google News first runs", () => {
+    expect(googleNewsWhenClause(null, new Date("2026-12-15T10:00:00.000Z"))).toBe(
+      "when:7d"
+    );
   });
 });
 
 describe("Google News RSS", () => {
-  it("builds a search RSS URL with language", () => {
+  it("builds a search RSS URL with language and a recent when: clause", () => {
     const url = googleNewsRssUrl("Peters & May", "en");
     expect(url).toContain("news.google.com/rss/search");
     expect(url).toContain("hl=en");
+    expect(decodeURIComponent(url)).toContain("when:7d");
   });
 
   it("parses RSS items, strips source suffix, and applies exclusions", () => {

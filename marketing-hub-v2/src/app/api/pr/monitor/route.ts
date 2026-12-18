@@ -20,6 +20,10 @@ import {
   normalizeSentiment,
 } from "@/lib/pr/mention-normalize";
 import { containsStrictBrandPhrase } from "@/lib/pr/mention-match";
+import {
+  isWithinMonitorLookback,
+  monitorCutoffMs,
+} from "@/lib/pr/monitor-fetch";
 import { runMonitorQuery } from "@/lib/pr/monitor-run";
 import type {
   PrCoverageSentiment,
@@ -113,6 +117,22 @@ export async function POST(request: NextRequest) {
         keywordsByQuery.get(mention.query_id) || "Peters & May, Peters and May";
       const text = `${mention.title} ${mention.snippet}`;
       if (containsStrictBrandPhrase(text, keywords)) continue;
+      await deletePrMonitorMention(mention.id);
+      removed += 1;
+    }
+    return jsonOk({ removed });
+  }
+
+  if (action === "purge_old_mentions") {
+    // Removes fetched "new" mentions older than the shared 7-day lookback.
+    // Promoted and manually logged clips are kept.
+    const mentions = await listPrMonitorMentions();
+    const cutoffMs = monitorCutoffMs(null);
+    let removed = 0;
+    for (const mention of mentions) {
+      if (mention.source === "manual" || mention.status === "promoted") continue;
+      if (mention.status !== "new") continue;
+      if (isWithinMonitorLookback(mention.published_at, cutoffMs)) continue;
       await deletePrMonitorMention(mention.id);
       removed += 1;
     }
