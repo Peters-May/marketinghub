@@ -1090,7 +1090,11 @@ export type AccessRequest = {
 /** WordPress Quote Builder → hub webhook enquiries. */
 export type WebEnquiryStatus = "new" | "in_progress" | "done";
 
-export type EnquiryIntake = "web" | "whatsapp" | "website_chat";
+export type EnquiryIntake =
+  | "web"
+  | "whatsapp"
+  | "website_chat"
+  | "part_filled";
 
 export type WebEnquiry = {
   id: string;

@@ -37,7 +37,8 @@ export async function GET(request: NextRequest) {
   const channel =
     channelRaw === "web" ||
     channelRaw === "whatsapp" ||
-    channelRaw === "website_chat"
+    channelRaw === "website_chat" ||
+    channelRaw === "part_filled"
       ? (channelRaw as EnquiryIntake)
       : undefined;
   const includeWebsiteChat = canAccessWebsiteChat(gate.user);

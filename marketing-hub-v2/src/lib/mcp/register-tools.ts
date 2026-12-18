@@ -228,13 +228,13 @@ export function registerEnquiryMcpTools(server: McpServer) {
     {
       title: "List enquiries",
       description:
-        "List all Marketing Hub enquiries for a calendar year (default: current year). Use channel web, website_chat, or whatsapp. Each web row includes tracking (gclid, utm_campaign) and source google_ads when a click id is present. Optional limit caps the result; omit limit to return the full year.",
+        "List all Marketing Hub enquiries for a calendar year (default: current year). Use channel web, part_filled, website_chat, or whatsapp. Each web row includes tracking (gclid, utm_campaign) and source google_ads when a click id is present. Optional limit caps the result; omit limit to return the full year.",
       annotations: readOnlyAnnotations,
       inputSchema: z.object({
         channel: z
           .string()
           .optional()
-          .describe("web, website_chat, or whatsapp"),
+          .describe("web, part_filled, website_chat, or whatsapp"),
         year: z
           .number()
           .int()
@@ -252,7 +252,8 @@ export function registerEnquiryMcpTools(server: McpServer) {
           channel:
             args.channel === "web" ||
             args.channel === "whatsapp" ||
-            args.channel === "website_chat"
+            args.channel === "website_chat" ||
+            args.channel === "part_filled"
               ? args.channel
               : undefined,
           year: args.year ?? new Date().getFullYear(),

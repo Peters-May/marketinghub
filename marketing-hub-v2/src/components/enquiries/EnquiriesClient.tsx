@@ -29,10 +29,11 @@ import { RecordDrawer } from "@/components/ui/RecordDrawer";
 
 const MARKETING_SOURCE_UPDATE_KEY = "web-enquiries-marketing-source-1.3.24";
 
-type IntakeTab = "web" | "whatsapp" | "website_chat";
+type IntakeTab = "web" | "whatsapp" | "website_chat" | "part_filled";
 
 const INTAKE_TABS: { id: IntakeTab; label: string }[] = [
   { id: "web", label: "Web form" },
+  { id: "part_filled", label: "Part-filled quotes" },
   { id: "website_chat", label: "Website chat" },
   { id: "whatsapp", label: "WhatsApp" },
 ];
@@ -47,6 +48,8 @@ function channelChipClass(label: string): string {
       return "border-indigo-200 bg-indigo-50 text-indigo-900";
     case "WhatsApp":
       return "border-emerald-300 bg-emerald-50 text-emerald-900";
+    case "Part-filled quote":
+      return "border-amber-200 bg-amber-50 text-amber-950";
     case "Organic search":
       return "border-emerald-200 bg-emerald-50 text-emerald-900";
     case "Referral":
@@ -517,7 +520,9 @@ function buildDetailSections(e: HubEnquiry) {
           ? "WhatsApp"
           : e.channel === "website_chat"
             ? "Website chat"
-            : "Web form",
+            : e.channel === "part_filled"
+              ? "Part-filled quote"
+              : "Web form",
     },
     { label: "Channel", value: channel },
     { label: "Campaign", value: attr.utmCampaign },
@@ -1098,7 +1103,9 @@ export function EnquiriesClient({
             ? "WhatsApp enquiry tracker — updated via Hub MCP (ChatGPT). Fields match the spreadsheet."
             : intakeTab === "website_chat"
               ? "Website chatbot enquiries — synced when a visitor leaves contact details or closes the chat."
-              : "Website quote form submissions — live via WordPress webhook, with imported history."
+              : intakeTab === "part_filled"
+                ? "Incomplete quote-form saves — synced when someone emails the resume link to themselves (or when staff sync a saved quote)."
+                : "Website quote form submissions — live via WordPress webhook, with imported history."
         }
         actions={
           <button
@@ -1457,7 +1464,9 @@ export function EnquiriesClient({
           description={
             intakeTab === "whatsapp"
               ? "Try clearing filters, or add a WhatsApp enquiry via Hub MCP (ChatGPT)."
-              : "Try clearing the date range or filters. New submissions appear when the Quote Builder webhook is connected."
+              : intakeTab === "part_filled"
+                ? "No part-filled quotes yet. They appear when a visitor emails themselves a resume link (with Quote Builder 1.3.35+), or when staff sync a saved quote."
+                : "Try clearing the date range or filters. New submissions appear when the Quote Builder webhook is connected."
           }
         />
       ) : (
@@ -1603,7 +1612,11 @@ export function EnquiriesClient({
               <div className="space-y-4">
               <div className="flex flex-wrap items-center gap-2">
                 <p className="text-xs text-muted">
-                  {selected.channel === "whatsapp" ? "Sent " : "Submitted "}
+                  {selected.channel === "whatsapp"
+                    ? "Sent "
+                    : selected.channel === "part_filled"
+                      ? "Saved "
+                      : "Submitted "}
                   {formatDate(selected.created_at ?? selected.received_at)}
                 </p>
                 <OfficeChip

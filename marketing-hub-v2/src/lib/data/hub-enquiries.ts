@@ -27,7 +27,32 @@ function isWebsiteChatEnquiry(e: WebEnquiry): boolean {
   );
 }
 
+/** Incomplete Quote Builder saves (email-to-self / manual sync), not full submissions. */
+export function isPartFilledQuoteEnquiry(e: WebEnquiry): boolean {
+  const raw = e.raw_payload ?? {};
+  const make = e.make_fields ?? {};
+  const recordType = String(
+    raw.record_type ?? make.record_type ?? ""
+  ).toLowerCase();
+  const enquiryStatus = String(
+    raw.enquiry_status ?? make.enquiry_status ?? ""
+  ).toLowerCase();
+  const draftFlag = String(make.pmqb_draft ?? "").toLowerCase();
+  const submissionId = String(e.submission_id ?? "");
+  return (
+    recordType === "saved_quote" ||
+    enquiryStatus === "draft" ||
+    draftFlag === "yes" ||
+    draftFlag === "true" ||
+    draftFlag === "1" ||
+    /^draft[-_]/i.test(submissionId)
+  );
+}
+
 export function webToHubEnquiry(e: WebEnquiry): HubEnquiry {
+  if (isPartFilledQuoteEnquiry(e)) {
+    return { ...e, channel: "part_filled" };
+  }
   return {
     ...e,
     channel: isWebsiteChatEnquiry(e) ? "website_chat" : "web",
@@ -137,7 +162,10 @@ export async function listHubEnquiries(options?: {
   const offset = Math.max(options?.offset ?? 0, 0);
 
   const needWeb =
-    !channel || channel === "web" || channel === "website_chat";
+    !channel ||
+    channel === "web" ||
+    channel === "website_chat" ||
+    channel === "part_filled";
   const needWhatsApp = !channel || channel === "whatsapp";
 
   const window =
